@@ -512,7 +512,7 @@
   color: var(--cv-muted);
 }
 
-/* Stats hover popup */
+/* Hiệu ứng mở popover/menu (cal-day-popover, menu chuột phải, menu Quotes) */
 @keyframes cal-pop-in {
   from {
     opacity: 0;
@@ -522,42 +522,6 @@
     opacity: 1;
     transform: scale(1);
   }
-}
-.cal-stats-popup {
-  position: fixed;
-  z-index: 9999;
-  background: var(--cv-paper);
-  border: 1px solid var(--cv-rule);
-  border-radius: 4px;
-  padding: 10px 12px;
-  box-shadow: var(--cv-shadow-pop);
-  width: max-content;
-  pointer-events: none;
-  animation: cal-pop-in 0.14s ease both;
-  transform-origin: left top;
-}
-.cal-stats-popup-cats {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 6px;
-}
-.cal-stats-popup-cat {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  white-space: nowrap;
-}
-.cal-stats-popup-cat-left {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-.cal-stats-popup-cat-name {
-  font-size: 0.8rem;
-  color: var(--cv-ink-2);
-  white-space: nowrap;
 }
 
 /* ── Month view: lưới kẻ mảnh, số ngày Lora, hôm nay = vòng son ── */
@@ -2088,8 +2052,7 @@ html.has-bg-image .day-gutter {
 }
 
 html.has-bg-image .cal-main,
-html.has-bg-image .cal-day-popover,
-html.has-bg-image .cal-stats-popup {
+html.has-bg-image .cal-day-popover {
   background: var(--bg-glass-panel);
 }
 
@@ -2102,8 +2065,7 @@ html.has-bg-image .cal-filter-item.active {
   background: var(--bg-glass-panel);
 }
 
-html.has-bg-image .cal-day-popover,
-html.has-bg-image .cal-stats-popup {
+html.has-bg-image .cal-day-popover {
   backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
 }

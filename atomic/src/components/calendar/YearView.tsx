@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { format } from 'date-fns';
 import { useSmoothScroll } from '../../hooks/useSmoothScroll';
 import { useT } from '../../i18n';
@@ -83,7 +83,20 @@ export default function YearView({
 }: YearViewProps) {
   const t = useT();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const currentMonthRef = useRef<HTMLElement>(null);
   useSmoothScroll(scrollRef);
+
+  // Mở chế độ Năm (hoặc chuyển về năm nay) → cuộn ngay tới hàng có tháng hiện tại, trước khi vẽ
+  // nên không thấy nhảy; năm khác thì về đầu (tháng 1). Lấy offsetTop so với tháng 1 (chung
+  // offsetParent) chứ không dùng getBoundingClientRect vì lúc mount các tháng còn đang trượt vào
+  // bằng translateY.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const cur = currentMonthRef.current;
+    const first = el.querySelector<HTMLElement>('.cal-year-month');
+    el.scrollTop = cur && first ? cur.offsetTop - first.offsetTop : 0;
+  }, [year]);
 
   const summary = useMemo(
     () => summarizeYear(tasks, timeEntries, year, categoryColors),
@@ -115,7 +128,11 @@ export default function YearView({
           const monthTotal = formatMins(monthMins) || (monthDone > 0 ? t.calendar.yearDayDone(monthDone) : '–');
 
           return (
-            <section key={m} className={`cal-year-month${m === currentMonth ? ' is-current' : ''}`}>
+            <section
+              key={m}
+              ref={m === currentMonth ? currentMonthRef : undefined}
+              className={`cal-year-month${m === currentMonth ? ' is-current' : ''}`}
+            >
               <header className="cal-year-month-head">
                 <button className="cal-year-month-name" onClick={() => onMonthClick(m)}>
                   {monthLabel}
