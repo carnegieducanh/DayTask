@@ -224,7 +224,14 @@ export default function DayView({
     categoryColors,
     tags,
     taskTags,
+    goldenHours,
+    loadGoldenHours,
   } = useAppStore();
+  // Khung giờ vàng (Heatmap › Giờ vàng) tô nhạt trên dòng thời gian — gợi ý chỗ đặt việc quan trọng
+  useEffect(() => {
+    loadGoldenHours();
+  }, [loadGoldenHours]);
+  const goldenWindows = goldenHours?.enough ? goldenHours.windows : [];
   const [creating, setCreating] = useState<{ startTime: string; endTime: string } | null>(null);
   const [pendingCreate, setPendingCreate] = useState<{ startMin: number; endMin: number } | null>(null);
   const [dragCreate, setDragCreate] = useState<DragCreate | null>(null);
@@ -975,6 +982,18 @@ export default function DayView({
           onMouseDown={handleGridMouseDown}
           style={isCardDragActive ? { cursor: "var(--cursor-grabbing)" } : undefined}
         >
+          {/* Golden hours — dưới mọi đường kẻ và task, không nhận chuột */}
+          {goldenWindows.map((w) => (
+            <div
+              key={`golden-${w.start}`}
+              className="day-golden-band"
+              style={{ top: minToPx(w.start * 60), height: minToPx((w.end - w.start) * 60) }}
+              aria-hidden="true"
+            >
+              <span className="day-golden-band-label">{t.calendar.goldenBand}</span>
+            </div>
+          ))}
+
           {/* Hour lines */}
           {HOURS.map((h) => (
             <div key={h} className="day-hour-line" style={{ top: minToPx(h * 60) }} />

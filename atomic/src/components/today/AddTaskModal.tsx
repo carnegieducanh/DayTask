@@ -22,6 +22,7 @@ for (let h = 0; h < 24; h++) {
   }
 }
 import { useAppStore } from "../../store/appStore";
+import GoalPicker from "./GoalPicker";
 import { COLOR_PALETTE } from "../../utils/colorPalette";
 import { useT } from "../../i18n";
 import type { Task, Category } from "../../types";
@@ -266,14 +267,23 @@ function getDefaultEndTime(start: string): string {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
+/** Lên lịch 1 mục checklist tuần: điền sẵn tên, chọn ngày trong tuần, không có lặp lại. */
+export interface ScheduleFromChecklist {
+  title: string;
+  days: { date: string; disabled: boolean }[];
+  initialDate: string;
+  onCreated: (taskId: number) => void;
+}
+
 interface Props {
   editTask?: Task | null;
   onClose: () => void;
   initialStartTime?: string;
   initialEndTime?: string;
+  schedule?: ScheduleFromChecklist;
 }
 
-export default function AddTaskModal({ editTask, onClose, initialStartTime, initialEndTime }: Props) {
+export default function AddTaskModal({ editTask, onClose, initialStartTime, initialEndTime, schedule }: Props) {
   const t = useT();
   const overlayHandlers = useModalClose(onClose);
   const {
@@ -316,7 +326,9 @@ export default function AddTaskModal({ editTask, onClose, initialStartTime, init
     : null;
   const taskColor = liveTask?.color ?? null;
 
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(schedule?.title ?? "");
+  const [pickedDate, setPickedDate] = useState(schedule?.initialDate ?? "");
+  const taskDate = editTask ? editTask.date : schedule ? pickedDate : selectedDate;
   const [description, setDesc] = useState("");
   const [category, setCategory] = useState<Category>("work");
   // Màu đang hiển thị của 1 category trong dropdown: category đang chọn ưu tiên màu riêng của task
@@ -337,6 +349,7 @@ export default function AddTaskModal({ editTask, onClose, initialStartTime, init
   const [endOpen, setEndOpen] = useState(false);
   const [timeError, setTimeError] = useState("");
   const [selectedTagIds, setSelectedTagIds] = useState<number[]>([]);
+  const [goalId, setGoalId] = useState<number | null>(editTask?.goal_id ?? null);
   const [newTagInput, setNewTagInput] = useState("");
   const [showNewTagInput, setShowNewTagInput] = useState(false);
   const [tagDropdownOpen, setTagDropdownOpen] = useState(false);
@@ -392,6 +405,7 @@ export default function AddTaskModal({ editTask, onClose, initialStartTime, init
         setRepeatSlots(editorRepeatSlots(editTask.repeat_days));
       }
       setSelectedTagIds(taskTags[editTask.id] ?? calendarTaskTags[editTask.id] ?? []);
+      setGoalId(editTask.goal_id ?? null);
       const entry =
         taskTimeEntries.find((e) => e.task_id === editTask.id && e.date === editTask.date) ??
         calendarTimeEntries.find((e) => e.task_id === editTask.id && e.date === editTask.date);
@@ -528,7 +542,7 @@ export default function AddTaskModal({ editTask, onClose, initialStartTime, init
     if (!validateTimes()) return;
     if (!validateSchedule()) return;
 
-    const date = editTask ? editTask.date : selectedDate;
+    const date = taskDate;
     const timeEntry = startTime && endTime ? { startTime, endTime } : undefined;
     const scheduleJson = repeatDaily ? serializeRepeatDays(repeatSlots) : null;
 
@@ -541,6 +555,8 @@ export default function AddTaskModal({ editTask, onClose, initialStartTime, init
         category,
         repeat_daily: repeatDaily ? 1 : 0,
         ...(scheduleChanged ? { repeat_days: scheduleJson } : {}),
+        // Chỉ gửi khi đổi: với task lặp, goal_id ghi cho cả chuỗi từ ngày này
+        ...(goalId !== (editTask.goal_id ?? null) ? { goal_id: goalId } : {}),
       });
       await setTaskTags(editTask.id, selectedTagIds);
       if (timeEntry) {
@@ -549,7 +565,7 @@ export default function AddTaskModal({ editTask, onClose, initialStartTime, init
         await deleteTimeEntry(editTask.id, editTask.date);
       }
     } else {
-      await addTask(
+      const newId = await addTask(
         {
           title: title.trim(),
           description: description.trim() || undefined,
@@ -557,10 +573,12 @@ export default function AddTaskModal({ editTask, onClose, initialStartTime, init
           date,
           repeat_daily: repeatDaily ? 1 : 0,
           repeat_days: scheduleJson,
+          goal_id: goalId,
         },
         timeEntry,
         selectedTagIds.length ? selectedTagIds : undefined,
       );
+      if (newId && schedule) schedule.onCreated(newId);
     }
     onClose();
   }
@@ -608,7 +626,9 @@ export default function AddTaskModal({ editTask, onClose, initialStartTime, init
   return createPortal(
     <div className="modal-overlay" {...overlayHandlers}>
       <div className="modal">
-        <div className="modal-title">{editTask ? t.taskModal.editTitle : t.taskModal.addTitle}</div>
+        <div className="modal-title">
+          {editTask ? t.taskModal.editTitle : schedule ? t.taskModal.scheduleTitle : t.taskModal.addTitle}
+        </div>
 
         <form onSubmit={handleSubmit}>
           <div className="form-group">
@@ -938,6 +958,35 @@ export default function AddTaskModal({ editTask, onClose, initialStartTime, init
             </div>
           </div>
 
+          <GoalPicker year={Number(taskDate.slice(0, 4))} value={goalId} onChange={setGoalId} />
+
+          {schedule && (
+            <div className="form-group">
+              <label className="form-label">{t.taskModal.dayLabel}</label>
+              <div className="repeat-days" role="radiogroup" aria-label={t.taskModal.dayLabel}>
+                {schedule.days.map(({ date, disabled }) => {
+                  const d = new Date(date + "T00:00:00");
+                  const on = date === pickedDate;
+                  return (
+                    <button
+                      key={date}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      disabled={disabled}
+                      className={`repeat-day-chip schedule-day-chip${on ? " on" : ""}`}
+                      title={t.taskModal.repeatDowFull[d.getDay()]}
+                      onClick={() => setPickedDate(date)}
+                    >
+                      <span className="schedule-day-dow">{t.taskModal.repeatDowShort[d.getDay()]}</span>
+                      <span className="schedule-day-num">{d.getDate()}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="form-row">
             <TimeDropdown
               label={t.taskModal.startTimeLabel}
@@ -972,7 +1021,9 @@ export default function AddTaskModal({ editTask, onClose, initialStartTime, init
             />
           </div>
           {timeError && <div className="time-error">{timeError}</div>}
+          {schedule && !timeError && <div className="schedule-time-hint">{t.taskModal.scheduleHint}</div>}
 
+          {!schedule && (
           <div className="form-group">
             <div className="repeat-row">
               <div>
@@ -1037,13 +1088,14 @@ export default function AddTaskModal({ editTask, onClose, initialStartTime, init
               </div>
             )}
           </div>
+          )}
 
           <div className="form-actions">
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               {t.taskModal.cancel}
             </button>
             <button type="submit" className="btn btn-primary">
-              {editTask ? t.taskModal.save : t.taskModal.add}
+              {editTask ? t.taskModal.save : schedule ? t.taskModal.scheduleSubmit : t.taskModal.add}
             </button>
           </div>
         </form>

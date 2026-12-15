@@ -85,6 +85,42 @@
   color: #fff;
 }
 
+/* Chọn ngày khi "Lên lịch" mục checklist tuần: thứ + ngày, ngày đã qua mờ đi */
+.schedule-day-chip {
+  height: auto;
+  padding: 4px 0 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  line-height: 1.1;
+}
+
+.schedule-day-dow {
+  font-size: 0.72rem;
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+.schedule-day-num {
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.schedule-day-chip:disabled {
+  opacity: 0.35;
+  cursor: default;
+  border-color: var(--border-2);
+  color: var(--text-secondary);
+}
+
+.schedule-time-hint {
+  margin: -6px 0 14px;
+  font-size: 0.8rem;
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
 .repeat-slots {
   display: flex;
   flex-direction: column;
@@ -1368,6 +1404,70 @@ button.today-clock-lean:focus-visible {
   color: var(--td-seal);
 }
 
+/* Nút "Lên lịch": chỉ hiện khi rê vào dòng, nở ra từ icon để chữ của mục không bị cắt sẵn */
+.today-todo-schedule {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 1.4rem;
+  padding: 3px 5px;
+  border: none;
+  border-radius: 3px;
+  overflow: hidden;
+  white-space: nowrap;
+  background: transparent;
+  color: var(--td-muted);
+  font-family: var(--font);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.15s,
+    max-width 0.2s ease,
+    background 0.15s,
+    color 0.15s;
+}
+
+.today-todo-schedule svg {
+  flex-shrink: 0;
+}
+
+.today-todo-item:hover .today-todo-schedule {
+  opacity: 1;
+  max-width: 7rem;
+}
+
+.today-todo-schedule:hover {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary);
+}
+
+/* Mục đã lên lịch: ngày + giờ nghiêng, bấm để sửa task */
+.today-todo-when {
+  flex-shrink: 0;
+  padding: 2px 5px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--td-muted);
+  font-family: var(--td-serif);
+  font-style: italic;
+  font-size: 0.8rem;
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+
+.today-todo-when:hover {
+  background: color-mix(in srgb, var(--td-ink) 7%, transparent);
+  color: var(--td-ink);
+}
+
 .today-todo-input {
   flex: 1;
   min-width: 0;
@@ -1732,6 +1832,46 @@ button.today-clock-lean:focus-visible {
 .tag-dropdown-add-btn:hover {
   border-color: var(--primary);
   color: var(--primary);
+}
+
+/* ── Ô "Mục tiêu năm" (GoalPicker, AddTaskModal) — dùng lại .cat-dropdown-* của ô danh mục ── */
+.goal-picker-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goal-picker-placeholder {
+  color: var(--text-muted);
+}
+
+.goal-picker-check {
+  flex-shrink: 0;
+  width: 14px;
+  display: flex;
+  align-items: center;
+  color: var(--primary);
+}
+
+.goal-picker-status {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.goal-picker-done .goal-picker-label {
+  color: var(--text-secondary);
+}
+
+.goal-picker-empty {
+  padding: 8px 10px 10px 32px;
+  border-top: 0.5px solid var(--border-1);
+  font-size: 0.86rem;
+  font-style: italic;
+  color: var(--text-muted);
 }
 
 /* ── Mini Heatmap (cột Tổng quan, tab Hôm nay) ──

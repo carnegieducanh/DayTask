@@ -1,16 +1,21 @@
-import { useState, useEffect, useRef, KeyboardEvent } from 'react';
+import { useState, useEffect, useMemo, useRef, KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { IconCheck, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconCalendarPlus, IconCheck, IconPlus, IconTrash } from '@tabler/icons-react';
+import { addDays, format } from 'date-fns';
 import { vi as viLocale } from 'date-fns/locale';
 import { useAppStore } from '../../store/appStore';
 import { useT } from '../../i18n';
+import type { Task } from '../../types';
+import AddTaskModal, { type ScheduleFromChecklist } from './AddTaskModal';
 import {
   WeeklyItem,
   dbLoadWeekItems,
+  dbGetWeeklyItems,
   dbAddWeeklyItem,
   dbToggleWeeklyItem,
   dbUpdateWeeklyItem,
   dbDeleteWeeklyItem,
+  dbLinkWeeklyItemTask,
   getWeekKey,
   formatWeekRange,
 } from '../../store/weeklyChecklistDb';
@@ -20,7 +25,14 @@ const UNDO_DURATION = 4000;
 export function WeeklyChecklist({ selectedDate }: { selectedDate: string }) {
   const t = useT();
   const language = useAppStore((s) => s.language);
+  const tasks = useAppStore((s) => s.tasks);
+  const calendarTasks = useAppStore((s) => s.calendarTasks);
+  const taskTimeEntries = useAppStore((s) => s.taskTimeEntries);
+  const calendarTimeEntries = useAppStore((s) => s.calendarTimeEntries);
+  const checklistVersion = useAppStore((s) => s.checklistVersion);
   const [items, setItems] = useState<WeeklyItem[]>([]);
+  const [scheduling, setScheduling] = useState<WeeklyItem | null>(null);
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [transitioningIds, setTransitioningIds] = useState<Set<number>>(new Set());
   const [adding, setAdding] = useState(false);
   const [newText, setNewText] = useState('');
@@ -32,8 +44,12 @@ export function WeeklyChecklist({ selectedDate }: { selectedDate: string }) {
   const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingDeleteRef = useRef<WeeklyItem | null>(null);
   pendingDeleteRef.current = pendingDelete;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
   const today = new Date();
+  const todayStr = format(today, 'yyyy-MM-dd');
+  const tomorrowStr = format(addDays(today, 1), 'yyyy-MM-dd');
   const selectedDay = new Date(selectedDate + 'T00:00:00');
   const weekKey = getWeekKey(selectedDay);
   const todayWeekKey = getWeekKey(today);
@@ -46,6 +62,31 @@ export function WeeklyChecklist({ selectedDate }: { selectedDate: string }) {
       setItems(loaded.filter(i => i.id !== pendingDeleteRef.current?.id))
     );
   }, [weekKey]);
+
+  // Tích/bỏ tích task đã lên lịch từ đây (dải tuần, khối Hôm nay, tab Lịch) → mục checklist
+  // đã được đổi trong DB; tải lại tuần đang xem, mục vừa xong chạy hiệu ứng tích như bấm tay.
+  const seenVersionRef = useRef(checklistVersion);
+  useEffect(() => {
+    if (checklistVersion === seenVersionRef.current) return;
+    seenVersionRef.current = checklistVersion;
+    let cancelled = false;
+    dbGetWeeklyItems(weekKey).then((loaded) => {
+      if (cancelled) return;
+      const fresh = loaded.filter(i => i.id !== pendingDeleteRef.current?.id);
+      const before = new Map(itemsRef.current.map(i => [i.id, i.is_done]));
+      const newlyDone = fresh.filter(i => i.is_done && before.get(i.id) === false).map(i => i.id);
+      if (newlyDone.length === 0) {
+        setItems(fresh);
+        return;
+      }
+      setTransitioningIds(prev => new Set([...prev, ...newlyDone]));
+      setTimeout(() => {
+        setItems(fresh);
+        setTransitioningIds(prev => new Set([...prev].filter(id => !newlyDone.includes(id))));
+      }, 350);
+    });
+    return () => { cancelled = true; };
+  }, [checklistVersion, weekKey]);
 
   useEffect(() => {
     if (adding) addInputRef.current?.focus();
@@ -97,7 +138,7 @@ export function WeeklyChecklist({ selectedDate }: { selectedDate: string }) {
     const position = items.length;
     const id = await dbAddWeeklyItem(weekKey, text, position);
     if (id > 0) {
-      setItems(prev => [...prev, { id, week_key: weekKey, text, is_done: false, position }]);
+      setItems(prev => [...prev, { id, week_key: weekKey, text, is_done: false, position, task_id: null }]);
     }
     if (keepAdding) setTimeout(() => addInputRef.current?.focus(), 0);
   }
@@ -162,6 +203,49 @@ export function WeeklyChecklist({ selectedDate }: { selectedDate: string }) {
   const done = items.filter(i => i.is_done);
   const sorted = [...pending, ...done];
 
+  // Task đã lên lịch: tasks (ngày đang chọn, mới nhất) đè lên cache lịch cả năm
+  const taskById = useMemo(
+    () => new Map([...calendarTasks, ...tasks].map(task => [task.id, task])),
+    [calendarTasks, tasks]
+  );
+  const entryOf = (task: Task) =>
+    taskTimeEntries.find(e => e.task_id === task.id && e.date === task.date) ??
+    calendarTimeEntries.find(e => e.task_id === task.id && e.date === task.date);
+
+  /** Task còn hiệu lực của mục: đã xong, hoặc hôm nay / sắp tới. Task đã qua mà chưa xong
+   *  thì coi như chưa lên lịch — hiện lại nút để xếp sang ngày khác. */
+  function liveTaskOf(item: WeeklyItem): Task | null {
+    const task = item.task_id != null ? taskById.get(item.task_id) : undefined;
+    if (!task) return null;
+    return task.is_done || task.date >= todayStr ? task : null;
+  }
+
+  function whenLabel(task: Task): string {
+    const d = new Date(task.date + 'T00:00:00');
+    const day =
+      task.date === todayStr ? t.weeklyChecklist.whenToday
+      : task.date === tomorrowStr ? t.weeklyChecklist.whenTomorrow
+      : `${t.taskModal.repeatDowShort[d.getDay()]} ${format(d, 'dd/MM')}`;
+    const entry = entryOf(task);
+    return `${day} · ${entry ? entry.start_time : t.weeklyChecklist.whenInTray}`;
+  }
+
+  // Lên lịch được từ tuần hiện tại trở đi; ngày đã qua trong tuần thì không chọn được
+  const canSchedule = weekKey >= todayWeekKey;
+  const scheduleProps: ScheduleFromChecklist | null = scheduling && {
+    title: scheduling.text,
+    days: Array.from({ length: 7 }, (_, i) => {
+      const date = format(addDays(new Date(weekKey + 'T00:00:00'), i), 'yyyy-MM-dd');
+      return { date, disabled: date < todayStr };
+    }),
+    initialDate: selectedDate >= todayStr ? selectedDate : todayStr,
+    onCreated: (taskId) => {
+      const itemId = scheduling.id;
+      setItems(prev => prev.map(i => (i.id === itemId ? { ...i, task_id: taskId } : i)));
+      dbLinkWeeklyItemTask(itemId, taskId);
+    },
+  };
+
   return (
     <div className="today-todo">
       <div className="today-todo-header">
@@ -206,6 +290,35 @@ export function WeeklyChecklist({ selectedDate }: { selectedDate: string }) {
               </span>
             )}
 
+            {editingId !== item.id && !item.is_done && (() => {
+              // Mục đã tích: bỏ chú thích để tên không bị cắt
+              const live = liveTaskOf(item);
+              if (live) {
+                const when = whenLabel(live);
+                return (
+                  <button
+                    className="today-todo-when"
+                    onClick={() => setEditingTask(live)}
+                    title={t.weeklyChecklist.scheduledTip(when)}
+                  >
+                    {when}
+                  </button>
+                );
+              }
+              if (!canSchedule) return null;
+              return (
+                <button
+                  className="today-todo-schedule"
+                  onClick={() => setScheduling(item)}
+                  title={t.weeklyChecklist.scheduleTip}
+                  aria-label={t.weeklyChecklist.schedule}
+                >
+                  <IconCalendarPlus size={13} />
+                  <span>{t.weeklyChecklist.schedule}</span>
+                </button>
+              );
+            })()}
+
             {editingId !== item.id && (
               <button className="today-todo-del" onClick={() => handleDelete(item)}>
                 <IconTrash size={13} />
@@ -236,6 +349,9 @@ export function WeeklyChecklist({ selectedDate }: { selectedDate: string }) {
           </div>
         )}
       </div>
+
+      {scheduleProps && <AddTaskModal schedule={scheduleProps} onClose={() => setScheduling(null)} />}
+      {editingTask && <AddTaskModal editTask={editingTask} onClose={() => setEditingTask(null)} />}
 
       {pendingDelete && createPortal(
         <div className="delete-toast" role="status">

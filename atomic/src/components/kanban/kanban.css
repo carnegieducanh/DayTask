@@ -557,6 +557,52 @@
   transition: width 0.3s ease;
 }
 
+/* Dòng thời gian đã bỏ ra cho mục tiêu (task đã xong có gắn mục tiêu): giờ tuần · giờ quý
+   bên trái, lần gần nhất / việc đã lên lịch tiếp bên phải. Chữ tối như phần còn lại của
+   thẻ vì nền luôn pastel; bị bỏ quên = chữ son nghiêng. */
+.goal-time {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 2px;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  color: rgba(0, 0, 0, 0.66);
+}
+
+.goal-time-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goal-time-side {
+  flex-shrink: 0;
+  font-family: var(--yp-serif);
+  font-style: italic;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.goal-time--empty {
+  font-family: var(--yp-serif);
+  font-style: italic;
+  font-size: 0.78rem;
+  color: rgba(0, 0, 0, 0.52);
+}
+
+.goal-time--neglected .goal-time-main {
+  font-family: var(--yp-serif);
+  font-style: italic;
+  font-size: 0.8rem;
+  color: #a8322a;
+}
+
 /* Ghost placeholder at original position while dragging */
 .goal-card-ghost {
   background: var(--yp-rule) !important;

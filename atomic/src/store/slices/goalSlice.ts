@@ -1,10 +1,13 @@
 import type { StateCreator } from 'zustand';
-import type { Goal, NewGoal, GoalUpdate, GoalChecklistItem } from '../../types';
+import { endOfQuarter, endOfWeek, format, startOfQuarter, startOfWeek } from 'date-fns';
+import type { Goal, NewGoal, GoalUpdate, GoalChecklistItem, GoalTimeStat } from '../../types';
 import {
   isTauri,
   dbGetGoals, dbAddGoal, dbUpdateGoal, dbDeleteGoal,
   dbGetAllChecklistItems, dbAddChecklistItem, dbToggleChecklistItem, dbUpdateChecklistItem, dbDeleteChecklistItem, dbDeleteChecklistItemsByGoal,
+  dbGetGoalTaskRows, dbUnlinkGoalTasks, mockGoals,
 } from '../mockDb';
+import { computeGoalTimeStats, type GoalTaskRow } from '../../utils/goalTime';
 import { getDb } from '../db';
 import { quartersToDb, quartersFromDb } from '../../utils/quarterUtils';
 import type { AppState } from '../appStore';
@@ -18,8 +21,14 @@ export interface GoalSlice {
   checklistItems: Record<number, GoalChecklistItem[]>;
   pendingDeleteGoal: Goal | null;
   pendingDeleteChecklistItem: { item: GoalChecklistItem; goalId: number } | null;
+  // Thời gian đã bỏ ra cho từng mục tiêu của năm đang xem (task đã xong có gắn goal_id)
+  goalTimeStats: Record<number, GoalTimeStat>;
 
   loadGoals: (year: number) => Promise<void>;
+  loadGoalTimeStats: (goalIds: number[]) => Promise<void>;
+  /** Mục tiêu của một năm cho ô "Mục tiêu năm" trong form task — không đụng state `goals`.
+   *  includeId: kèm luôn mục tiêu đang gắn dù thuộc năm khác (task sửa lại sau khi sang năm). */
+  getGoalsForYear: (year: number, includeId?: number | null) => Promise<Goal[]>;
   addGoal: (goal: NewGoal) => Promise<number>;
   updateGoal: (id: number, updates: GoalUpdate) => Promise<void>;
   reorderGoal: (activeId: number, newStatus: Goal['status'], newIndex: number) => Promise<void>;
@@ -42,6 +51,7 @@ export const createGoalSlice: StateCreator<AppState, [], [], GoalSlice> = (set, 
   checklistItems: {},
   pendingDeleteGoal: null,
   pendingDeleteChecklistItem: null,
+  goalTimeStats: {},
 
   loadGoals: async (year) => {
     if (!isTauri()) {
@@ -51,7 +61,9 @@ export const createGoalSlice: StateCreator<AppState, [], [], GoalSlice> = (set, 
         if (!byGoal[item.goal_id]) byGoal[item.goal_id] = [];
         byGoal[item.goal_id].push(item);
       }
-      set({ goals: dbGetGoals(year), checklistItems: byGoal });
+      const goals = dbGetGoals(year);
+      set({ goals, checklistItems: byGoal });
+      await get().loadGoalTimeStats(goals.map((g) => g.id));
       return;
     }
     const db = await getDb();
@@ -69,6 +81,47 @@ export const createGoalSlice: StateCreator<AppState, [], [], GoalSlice> = (set, 
       byGoal[item.goal_id].push(item);
     }
     set({ goals, checklistItems: byGoal });
+    await get().loadGoalTimeStats(goals.map((g) => g.id));
+  },
+
+  loadGoalTimeStats: async (goalIds) => {
+    const now = new Date();
+    const range = {
+      today: format(now, 'yyyy-MM-dd'),
+      weekStart: format(startOfWeek(now, { weekStartsOn: 0 }), 'yyyy-MM-dd'),
+      weekEnd: format(endOfWeek(now, { weekStartsOn: 0 }), 'yyyy-MM-dd'),
+      quarterStart: format(startOfQuarter(now), 'yyyy-MM-dd'),
+      quarterEnd: format(endOfQuarter(now), 'yyyy-MM-dd'),
+    };
+    if (goalIds.length === 0) { set({ goalTimeStats: {} }); return; }
+    let rows: GoalTaskRow[];
+    if (!isTauri()) {
+      rows = dbGetGoalTaskRows(goalIds);
+    } else {
+      const db = await getDb();
+      // Khung giờ lấy đúng ngày của task (khóa chính task_time_entries là task_id + date)
+      rows = await db.select<GoalTaskRow[]>(
+        `SELECT t.goal_id, t.date, t.is_done, tte.start_time, tte.end_time
+         FROM tasks t
+         LEFT JOIN task_time_entries tte ON tte.task_id = t.id AND tte.date = t.date
+         WHERE t.goal_id IN (${goalIds.map((_, i) => `$${i + 1}`).join(', ')})`,
+        goalIds
+      );
+    }
+    set({ goalTimeStats: computeGoalTimeStats(rows, range) });
+  },
+
+  getGoalsForYear: async (year, includeId = null) => {
+    if (!isTauri()) {
+      const extra = includeId != null ? mockGoals.filter((g) => g.id === includeId && g.year !== year) : [];
+      return [...dbGetGoals(year), ...extra];
+    }
+    const db = await getDb();
+    const rows = await db.select<GoalRow[]>(
+      'SELECT * FROM goals WHERE year = $1 OR id = $2 ORDER BY status ASC, position ASC',
+      [year, includeId ?? -1]
+    );
+    return rows.map((row) => ({ ...row, quarters: quartersFromDb(row.quarters) }));
   },
 
   addGoal: async (goal) => {
@@ -204,6 +257,7 @@ export const createGoalSlice: StateCreator<AppState, [], [], GoalSlice> = (set, 
     if (!isTauri()) {
       dbDeleteChecklistItemsByGoal(id);
       dbDeleteGoal(id);
+      dbUnlinkGoalTasks(id);
       const { [id]: _, ...rest } = get().checklistItems;
       set({ goals: get().goals.filter((g) => g.id !== id), checklistItems: rest });
       return;
@@ -211,6 +265,7 @@ export const createGoalSlice: StateCreator<AppState, [], [], GoalSlice> = (set, 
     const db = await getDb();
     await db.execute('DELETE FROM goal_checklist_items WHERE goal_id = $1', [id]);
     await db.execute('DELETE FROM goals WHERE id = $1', [id]);
+    await db.execute('UPDATE tasks SET goal_id = NULL WHERE goal_id = $1', [id]);
     const { [id]: _, ...rest } = get().checklistItems;
     set({ goals: get().goals.filter((g) => g.id !== id), checklistItems: rest });
   },
@@ -238,14 +293,26 @@ export const createGoalSlice: StateCreator<AppState, [], [], GoalSlice> = (set, 
 
   confirmDeleteGoal: async (goal) => {
     set({ pendingDeleteGoal: null });
+    // Task từng gắn mục tiêu này vẫn giữ nguyên, chỉ thôi thuộc mục tiêu nào
+    const unlinkInState = () => {
+      const drop = (t: { goal_id: number | null }) => t.goal_id === goal.id;
+      set({
+        tasks: get().tasks.map((t) => (drop(t) ? { ...t, goal_id: null } : t)),
+        calendarTasks: get().calendarTasks.map((t) => (drop(t) ? { ...t, goal_id: null } : t)),
+      });
+    };
     if (!isTauri()) {
       dbDeleteChecklistItemsByGoal(goal.id);
       dbDeleteGoal(goal.id);
+      dbUnlinkGoalTasks(goal.id);
+      unlinkInState();
       return;
     }
     const db = await getDb();
     await db.execute('DELETE FROM goal_checklist_items WHERE goal_id = $1', [goal.id]);
     await db.execute('DELETE FROM goals WHERE id = $1', [goal.id]);
+    await db.execute('UPDATE tasks SET goal_id = NULL WHERE goal_id = $1', [goal.id]);
+    unlinkInState();
   },
 
   addChecklistItem: async (goalId, text) => {

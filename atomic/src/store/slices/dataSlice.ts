@@ -13,7 +13,7 @@ import { upgradeLegacyColor } from '../../utils/colorPalette';
 import type { AppState } from '../appStore';
 
 type JournalEntryRow = { id: number; date: string; type: string; items: string; created_at: string; updated_at: string };
-type WeeklyChecklistRow = { id: number; week_key: string; text: string; is_done: number; position: number; created_at: string };
+type WeeklyChecklistRow = { id: number; week_key: string; text: string; is_done: number; position: number; created_at: string; task_id?: number | null };
 type VocabWordRow = { id: number; word: string; ipa: string; meaning: string; meaning_en: string; part_of_speech: string; position: number; created_at: string };
 type QuoteRow = { id: number; text: string; author: string | null; language: string; is_favorite: number; created_at: string };
 type QuoteTagRow = { quote_id: number; tag: string };
@@ -254,7 +254,7 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (_set,
       position: g.status === 'review' ? g.position + 1000 : g.position,
     }));
     // Backup mang bảng màu cũ → màu Google Calendar cùng tên, giống migration v33
-    data.tasks = data.tasks.map((t) => ({ ...t, color: upgradeLegacyColor(t.color) }));
+    data.tasks = data.tasks.map((t) => ({ ...t, color: upgradeLegacyColor(t.color), goal_id: t.goal_id ?? null }));
     if (data.categoryColors) {
       data.categoryColors = Object.fromEntries(
         Object.entries(data.categoryColors).map(([cat, color]) => [cat, upgradeLegacyColor(color)])
@@ -294,12 +294,14 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (_set,
 
       for (const t of data.tasks) {
         await db.execute(
-          `INSERT INTO tasks (id, title, description, category, date, is_done, repeat_daily, series_id, repeat_end_date, created_at, color, repeat_days)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+          `INSERT INTO tasks (id, title, description, category, date, is_done, repeat_daily, series_id, repeat_end_date, created_at, color, repeat_days, goal_id)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
           [t.id, t.title, t.description ?? null, t.category, t.date, t.is_done, t.repeat_daily ?? 0,
            t.series_id ?? null, t.repeat_end_date ?? null, t.created_at, t.color ?? null,
            // Chỉ template giữ lịch; backup cũ không có trường này → NULL (lặp mỗi ngày như trước)
-           t.series_id == null ? (t.repeat_days ?? null) : null]
+           t.series_id == null ? (t.repeat_days ?? null) : null,
+           // Mục tiêu được nhập lại cùng id bên dưới nên liên kết còn đúng; backup cũ → NULL
+           t.goal_id ?? null]
         );
       }
       for (const g of goals) {
@@ -359,8 +361,8 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (_set,
         await db.execute('DELETE FROM weekly_checklist');
         for (const w of data.weeklyChecklist) {
           await db.execute(
-            'INSERT INTO weekly_checklist (id, week_key, text, is_done, position, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
-            [w.id, w.week_key, w.text, w.is_done, w.position, w.created_at]
+            'INSERT INTO weekly_checklist (id, week_key, text, is_done, position, created_at, task_id) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+            [w.id, w.week_key, w.text, w.is_done, w.position, w.created_at, w.task_id ?? null]
           );
         }
       }

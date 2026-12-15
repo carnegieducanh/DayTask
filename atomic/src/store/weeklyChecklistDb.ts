@@ -18,12 +18,14 @@ export interface WeeklyItem {
   text: string;
   is_done: boolean;
   position: number;
+  /** Task tạo từ nút "Lên lịch" — tích/bỏ tích task thì mục này theo cùng (migration v35). */
+  task_id: number | null;
 }
 
-type DbRow = { id: number; week_key: string; text: string; is_done: number; position: number };
+type DbRow = { id: number; week_key: string; text: string; is_done: number; position: number; task_id: number | null };
 
 function rowToItem(r: DbRow): WeeklyItem {
-  return { id: r.id, week_key: r.week_key, text: r.text, is_done: !!r.is_done, position: r.position };
+  return { id: r.id, week_key: r.week_key, text: r.text, is_done: !!r.is_done, position: r.position, task_id: r.task_id ?? null };
 }
 
 // Weeks start on Sunday (same as the Today week strip and the Calendar tab)
@@ -118,12 +120,13 @@ async function loadWeekItems(weekKey: string, todayWeekKey: string): Promise<Wee
 
   const newItems: WeeklyItem[] = [];
   for (const item of incomplete) {
+    // Giữ liên kết task: việc đã lên lịch sang tuần này vẫn tự tích khi task xong
     const result = await db.execute(
-      'INSERT INTO weekly_checklist (week_key, text, position) VALUES ($1, $2, $3)',
-      [weekKey, item.text, item.position]
+      'INSERT INTO weekly_checklist (week_key, text, position, task_id) VALUES ($1, $2, $3, $4)',
+      [weekKey, item.text, item.position, item.task_id ?? null]
     );
     if (result.lastInsertId) {
-      newItems.push({ id: result.lastInsertId, week_key: weekKey, text: item.text, is_done: false, position: item.position });
+      newItems.push({ id: result.lastInsertId, week_key: weekKey, text: item.text, is_done: false, position: item.position, task_id: item.task_id ?? null });
     }
   }
   return newItems;
@@ -155,4 +158,31 @@ export async function dbDeleteWeeklyItem(id: number): Promise<void> {
   if (!isTauri()) return;
   const db = await getDb();
   await db.execute('DELETE FROM weekly_checklist WHERE id = $1', [id]);
+}
+
+export async function dbLinkWeeklyItemTask(id: number, taskId: number): Promise<void> {
+  if (!isTauri()) return;
+  const db = await getDb();
+  await db.execute('UPDATE weekly_checklist SET task_id = $1 WHERE id = $2', [taskId, id]);
+}
+
+/** Tích/bỏ tích một task → các mục checklist đã lên lịch thành task đó theo cùng.
+ *  Trả về true nếu có mục đổi trạng thái (để checklist đang mở tải lại). */
+export async function dbSyncChecklistFromTask(taskId: number, isDone: boolean): Promise<boolean> {
+  if (!isTauri()) return false;
+  const db = await getDb();
+  const done = isDone ? 1 : 0;
+  const result = await db.execute(
+    'UPDATE weekly_checklist SET is_done = $1 WHERE task_id = $2 AND is_done != $1',
+    [done, taskId]
+  );
+  return (result.rowsAffected ?? 0) > 0;
+}
+
+/** Task bị xoá hẳn → gỡ liên kết, mục checklist hiện lại nút "Lên lịch". */
+export async function dbUnlinkChecklistTasks(taskIds: number[]): Promise<void> {
+  if (!isTauri() || taskIds.length === 0) return;
+  const db = await getDb();
+  const params = taskIds.map((_, i) => `$${i + 1}`).join(', ');
+  await db.execute(`UPDATE weekly_checklist SET task_id = NULL WHERE task_id IN (${params})`, taskIds);
 }

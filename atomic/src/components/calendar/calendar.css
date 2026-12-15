@@ -1341,6 +1341,30 @@
   pointer-events: none;
 }
 
+/* Giờ vàng (Heatmap › Giờ vàng): dải son rất nhạt + gạch son mảnh ở mép trái, nằm dưới
+   đường kẻ và task, không nhận chuột (kéo tạo task trên dải vẫn chạy như thường). */
+.day-golden-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 0;
+  background: color-mix(in srgb, var(--cv-seal) 5%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--cv-seal) 45%, transparent);
+  pointer-events: none;
+}
+
+.day-golden-band-label {
+  position: absolute;
+  top: 4px;
+  right: 10px;
+  font-family: var(--cv-serif);
+  font-style: italic;
+  font-size: 0.72rem;
+  line-height: 1;
+  color: color-mix(in srgb, var(--cv-seal) 70%, var(--cv-muted));
+  user-select: none;
+}
+
 /* Giờ hiện tại = son */
 .day-now-line {
   position: absolute;

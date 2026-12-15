@@ -1,6 +1,7 @@
 // In-memory mock database used when running in browser (no Tauri/SQLite)
 import { addDays, format, subDays } from 'date-fns';
-import type { Task, Goal, DayActivity, GoalChecklistItem, TaskTimeEntry, Tag } from '../types';
+import type { Task, Goal, DayActivity, GoalChecklistItem, TaskTimeEntry, Tag, ScheduledSlot } from '../types';
+import type { GoalTaskRow, DoneTaskRow } from '../utils/goalTime';
 import { repeatSlotOn } from '../utils/repeatSchedule';
 import type { TagCategoryRow } from '../utils/tagColor';
 
@@ -15,19 +16,24 @@ const today = format(new Date(), 'yyyy-MM-dd');
 // ---------- seed tasks ----------
 
 export const mockTasks: Task[] = [
-  { id: 1, title: 'Họp team sprint planning', description: 'Discuss sprint goals and assign tickets', category: 'work', date: today, is_done: 0, repeat_daily: 0, series_id: null, repeat_end_date: null, created_at: today, color: null, deck_position: null, repeat_days: null },
-  { id: 2, title: 'Đọc sách 30 phút', description: 'Atomic Habits — chương 7', category: 'personal', date: today, is_done: 0, repeat_daily: 0, series_id: null, repeat_end_date: null, created_at: today, color: null, deck_position: null, repeat_days: null },
-  { id: 3, title: 'Tập thể dục buổi sáng', description: 'Chạy bộ 5km + stretch', category: 'health', date: today, is_done: 1, repeat_daily: 0, series_id: null, repeat_end_date: null, created_at: today, color: null, deck_position: null, repeat_days: null },
-  { id: 4, title: 'Review code pull request', description: 'PR #42 — refactor auth module', category: 'work', date: today, is_done: 1, repeat_daily: 0, series_id: null, repeat_end_date: null, created_at: today, color: null, deck_position: null, repeat_days: null },
-  { id: 5, title: 'Gửi báo cáo tuần', description: 'Tổng kết KPI tuần, gửi cho manager', category: 'work', date: today, is_done: 1, repeat_daily: 0, series_id: null, repeat_end_date: null, created_at: today, color: null, deck_position: null, repeat_days: null },
-  { id: 6, title: 'Viết blog post kỹ thuật', description: 'Chủ đề: Zustand vs Redux — so sánh thực tế', category: 'creative', date: today, is_done: 0, repeat_daily: 0, series_id: null, repeat_end_date: null, created_at: today, color: null, deck_position: null, repeat_days: null },
+  { id: 1, title: 'Họp team sprint planning', description: 'Discuss sprint goals and assign tickets', category: 'work', date: today, is_done: 0, repeat_daily: 0, series_id: null, repeat_end_date: null, created_at: today, color: null, deck_position: null, repeat_days: null, goal_id: null },
+  { id: 2, title: 'Đọc sách 30 phút', description: 'Atomic Habits — chương 7', category: 'personal', date: today, is_done: 0, repeat_daily: 0, series_id: null, repeat_end_date: null, created_at: today, color: null, deck_position: null, repeat_days: null, goal_id: null },
+  { id: 3, title: 'Tập thể dục buổi sáng', description: 'Chạy bộ 5km + stretch', category: 'health', date: today, is_done: 1, repeat_daily: 0, series_id: null, repeat_end_date: null, created_at: today, color: null, deck_position: null, repeat_days: null, goal_id: null },
+  { id: 4, title: 'Review code pull request', description: 'PR #42 — refactor auth module', category: 'work', date: today, is_done: 1, repeat_daily: 0, series_id: null, repeat_end_date: null, created_at: today, color: null, deck_position: null, repeat_days: null, goal_id: null },
+  { id: 5, title: 'Gửi báo cáo tuần', description: 'Tổng kết KPI tuần, gửi cho manager', category: 'work', date: today, is_done: 1, repeat_daily: 0, series_id: null, repeat_end_date: null, created_at: today, color: null, deck_position: null, repeat_days: null, goal_id: null },
+  { id: 6, title: 'Viết blog post kỹ thuật', description: 'Chủ đề: Zustand vs Redux — so sánh thực tế', category: 'creative', date: today, is_done: 0, repeat_daily: 0, series_id: null, repeat_end_date: null, created_at: today, color: null, deck_position: null, repeat_days: null, goal_id: 9 },
   // Template for recurring task — series_id = null means it IS the template
-  { id: 7, title: 'Thiền buổi sáng', description: 'Thở sâu + body scan 15 phút', category: 'mindfulness', date: today, is_done: 1, repeat_daily: 1, series_id: null, repeat_end_date: null, created_at: today, color: null, deck_position: null, repeat_days: null },
-  { id: 8, title: 'Lên kế hoạch sprint Q3', description: 'Roadmap tính năng, ước tính effort từng item', category: 'work', date: today, is_done: 0, repeat_daily: 0, series_id: null, repeat_end_date: null, created_at: today, color: null, deck_position: null, repeat_days: null },
-  { id: 9, title: 'Học tiếng Anh 1 tiếng', description: 'Luyện nghe IELTS Listening test 3', category: 'learn', date: today, is_done: 0, repeat_daily: 0, series_id: null, repeat_end_date: null, created_at: today, color: null, deck_position: null, repeat_days: null },
+  { id: 7, title: 'Thiền buổi sáng', description: 'Thở sâu + body scan 15 phút', category: 'mindfulness', date: today, is_done: 1, repeat_daily: 1, series_id: null, repeat_end_date: null, created_at: today, color: null, deck_position: null, repeat_days: null, goal_id: null },
+  { id: 8, title: 'Lên kế hoạch sprint Q3', description: 'Roadmap tính năng, ước tính effort từng item', category: 'work', date: today, is_done: 0, repeat_daily: 0, series_id: null, repeat_end_date: null, created_at: today, color: null, deck_position: null, repeat_days: null, goal_id: null },
+  { id: 9, title: 'Học tiếng Anh 1 tiếng', description: 'Luyện nghe IELTS Listening test 3', category: 'learn', date: today, is_done: 0, repeat_daily: 0, series_id: null, repeat_end_date: null, created_at: today, color: null, deck_position: null, repeat_days: null, goal_id: 1 },
 ];
 
-const MOCK_TIME_ENTRIES_KEY = 'mock_time_entries_v3';
+const MOCK_TIME_ENTRIES_KEY = 'mock_time_entries_v4';
+
+// Task mẫu 90 ngày qua: gắn xen kẽ vài mục tiêu (null = việc khác) để Kế hoạch năm / Heatmap
+// có số liệu, và đặt giờ dồn vào buổi sáng + đầu chiều để "Giờ vàng" có dữ liệu ở trình duyệt.
+const MOCK_PAST_GOALS: (number | null)[] = [6, null, 9, null, 1, 6, null];
+const MOCK_PAST_STARTS = ['08:00', '09:00', '14:30', '10:00', '15:00', '20:30', '07:30', '09:30'];
 
 function loadMockTimeEntries(): TaskTimeEntry[] {
   try {
@@ -57,17 +63,22 @@ export const mockTimeEntries: TaskTimeEntry[] = loadMockTimeEntries();
 
 // heatmap: past 90 days with varying activity
 const heatPattern = [2,0,3,1,4,2,0,1,3,2,4,1,0,3,2,1,4,2,3,0,1,2,4,3,1,0,2,3,1,4,2,0,3,2,4,1,3,0,2,1,4,3,2,0,1,3,2,4,2,0,3,1,4,2,1,3,4,2,0,3,1,2,4,3,0,2,1,3,4,1,2,0,3,1,4,2,0,3,1,2,4,3,0,1,2,3,4,2,1,0];
+const hasStoredPastEntries = mockTimeEntries.some((e) => e.date < today);
 for (let i = 1; i <= 90; i++) {
   const dateStr = format(subDays(new Date(), i), 'yyyy-MM-dd');
   const count = heatPattern[(i - 1) % heatPattern.length];
   for (let j = 0; j < count; j++) {
+    const id = _nextTaskId++;
+    const start = MOCK_PAST_STARTS[(i * 3 + j) % MOCK_PAST_STARTS.length];
+    // Việc đặt buổi tối thỉnh thoảng bị bỏ dở → "giờ yếu" có dữ liệu
+    const isDone = start >= '20:00' && i % 3 === 0 ? 0 : 1;
     mockTasks.push({
-      id: _nextTaskId++,
+      id,
       title: `Task ${j + 1}`,
       description: null,
-      category: 'work',
+      category: (['work', 'learn', 'work', 'health', 'creative'] as const)[(i + j) % 5],
       date: dateStr,
-      is_done: 1,
+      is_done: isDone,
       repeat_daily: 0,
       series_id: null,
       repeat_end_date: null,
@@ -75,7 +86,14 @@ for (let i = 1; i <= 90; i++) {
       color: null,
       deck_position: null,
       repeat_days: null,
+      goal_id: MOCK_PAST_GOALS[(i + j) % MOCK_PAST_GOALS.length],
     });
+    if (!hasStoredPastEntries) {
+      const [h, m] = start.split(':').map(Number);
+      const endMin = h * 60 + m + (j % 2 === 0 ? 60 : 90);
+      const end = `${String(Math.floor(endMin / 60)).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`;
+      mockTimeEntries.push({ task_id: id, date: dateStr, start_time: start, end_time: end });
+    }
   }
 }
 
@@ -162,6 +180,7 @@ export function dbMaterializeRepeats(
         color: null,
         deck_position: tpl.deck_position,
         repeat_days: tpl.repeat_days,
+        goal_id: tpl.goal_id,
       };
       mockTasks.push(instance);
       const tagIds = [...(mockTaskTags[tpl.id] ?? [])];
@@ -226,7 +245,7 @@ export function dbUpdateTask(id: number, updates: Partial<Task>): number[] {
     removeWhere((t) => t.series_id === templateId && t.date > today && t.is_done === 0 && t.id !== id);
   }
 
-  const SERIES_FIELDS = new Set(['title', 'category']);
+  const SERIES_FIELDS = new Set(['title', 'category', 'goal_id']);
   const INSTANCE_FIELDS = new Set(['description', 'is_done']);
 
   const seriesUpdates = Object.fromEntries(Object.entries(updates).filter(([k]) => SERIES_FIELDS.has(k)));
@@ -423,6 +442,48 @@ export function dbDeleteTimeEntry(taskId: number, date: string): void {
   const idx = mockTimeEntries.findIndex((e) => e.task_id === taskId && e.date === date);
   if (idx !== -1) mockTimeEntries.splice(idx, 1);
   persistTimeEntries();
+}
+
+// ---------- task ↔ mục tiêu, giờ vàng (bản trong bộ nhớ của các truy vấn trong slice) ----------
+
+function entryOf(taskId: number, date: string): TaskTimeEntry | undefined {
+  return mockTimeEntries.find((e) => e.task_id === taskId && e.date === date);
+}
+
+export function dbGetGoalTaskRows(goalIds: number[]): GoalTaskRow[] {
+  const ids = new Set(goalIds);
+  return mockTasks
+    .filter((t) => t.goal_id != null && ids.has(t.goal_id))
+    .map((t) => {
+      const e = entryOf(t.id, t.date);
+      return { goal_id: t.goal_id as number, date: t.date, is_done: t.is_done, start_time: e?.start_time ?? null, end_time: e?.end_time ?? null };
+    });
+}
+
+export function dbGetDoneTaskRows(start: string, end: string): DoneTaskRow[] {
+  return mockTasks
+    .filter((t) => t.is_done === 1 && t.date >= start && t.date <= end)
+    .map((t) => {
+      const e = entryOf(t.id, t.date);
+      const g = t.goal_id != null ? mockGoals.find((x) => x.id === t.goal_id) : undefined;
+      return {
+        task_id: t.id, goal_id: g ? g.id : null, goal_title: g?.title ?? null, goal_category: g?.category ?? null,
+        start_time: e?.start_time ?? null, end_time: e?.end_time ?? null,
+      };
+    });
+}
+
+export function dbGetScheduledSlots(from: string, to: string): ScheduledSlot[] {
+  return mockTimeEntries
+    .filter((e) => e.date >= from && e.date <= to)
+    .flatMap((e) => {
+      const t = mockTasks.find((x) => x.id === e.task_id);
+      return t ? [{ date: e.date, start_time: e.start_time, end_time: e.end_time, is_done: t.is_done, category: t.category }] : [];
+    });
+}
+
+export function dbUnlinkGoalTasks(goalId: number): void {
+  for (const t of mockTasks) if (t.goal_id === goalId) t.goal_id = null;
 }
 
 // ---------- tags ----------

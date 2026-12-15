@@ -1,7 +1,10 @@
 import type { StateCreator } from 'zustand';
 import type Database from '@tauri-apps/plugin-sql';
-import type { Category, DayActivity, DayDuration, TagStat, CategoryStat, MonthStat, MonthSummary } from '../../types';
-import { isTauri, dbGetHeatmap, dbGetStreak } from '../mockDb';
+import { format, subDays } from 'date-fns';
+import type { Category, DayActivity, DayDuration, TagStat, CategoryStat, MonthStat, MonthSummary, GoalShare, ScheduledSlot } from '../../types';
+import { isTauri, dbGetHeatmap, dbGetStreak, dbGetDoneTaskRows, dbGetScheduledSlots } from '../mockDb';
+import { computeGoalShare, EMPTY_GOAL_SHARE, type DoneTaskRow } from '../../utils/goalTime';
+import { computeGoldenHours, GOLDEN_LOOKBACK_DAYS, type GoldenHours } from '../../utils/goldenHours';
 import { getDb } from '../db';
 import type { AppState } from '../appStore';
 
@@ -32,6 +35,20 @@ async function queryMonthSummary(db: Database, startDate: string, endDate: strin
 }
 
 type SortBy = 'tasks' | 'minutes';
+
+// Mọi task đã xong trong kỳ + mục tiêu nó thuộc về (LEFT JOIN: mục tiêu đã xoá → coi như không thuộc)
+async function queryGoalShare(db: Database, startDate: string, endDate: string): Promise<GoalShare> {
+  const rows = await db.select<DoneTaskRow[]>(
+    `SELECT t.id as task_id, g.id as goal_id, g.title as goal_title, g.category as goal_category,
+       tte.start_time, tte.end_time
+     FROM tasks t
+     LEFT JOIN goals g ON g.id = t.goal_id
+     LEFT JOIN task_time_entries tte ON tte.task_id = t.id AND tte.date = t.date
+     WHERE t.date >= $1 AND t.date <= $2 AND t.is_done = 1`,
+    [startDate, endDate]
+  );
+  return computeGoalShare(rows);
+}
 
 async function queryCategoryStats(db: Database, startDate: string, endDate: string, sortBy: SortBy): Promise<CategoryStat[]> {
   const orderClause = sortBy === 'minutes' ? 'ORDER BY minutes DESC, tasks DESC' : 'ORDER BY tasks DESC, minutes DESC';
@@ -135,9 +152,24 @@ export interface HeatmapSlice {
   loadHeatmapWeekDayDurations: (startDate: string, endDate: string) => Promise<void>;
   loadHeatmapMonthSummary: (startDate: string, endDate: string) => Promise<void>;
   loadHeatmapMonthSummaryPrev: (startDate: string, endDate: string) => Promise<void>;
+
+  // Thời gian cho mục tiêu năm trong tuần / tháng đang xem
+  heatmapWeekGoalShare: GoalShare;
+  heatmapMonthGoalShare: GoalShare;
+  loadHeatmapWeekGoalShare: (startDate: string, endDate: string) => Promise<void>;
+  loadHeatmapMonthGoalShare: (startDate: string, endDate: string) => Promise<void>;
+
+  // Giờ vàng: GOLDEN_LOOKBACK_DAYS ngày tới hết hôm qua (hôm nay chưa xong nên không tính)
+  goldenHours: GoldenHours | null;
+  /** force = tính lại kể cả khi đã có số liệu tới hôm qua (Heatmap); Day view chỉ cần có là được. */
+  loadGoldenHours: (force?: boolean) => Promise<void>;
 }
 
-export const createHeatmapSlice: StateCreator<AppState, [], [], HeatmapSlice> = (set) => ({
+export const createHeatmapSlice: StateCreator<AppState, [], [], HeatmapSlice> = (set, get) => ({
+  heatmapWeekGoalShare: EMPTY_GOAL_SHARE,
+  heatmapMonthGoalShare: EMPTY_GOAL_SHARE,
+  goldenHours: null,
+
   heatmap: [],
   heatmapDurations: [],
   heatmapMonthStats: [],
@@ -329,5 +361,35 @@ export const createHeatmapSlice: StateCreator<AppState, [], [], HeatmapSlice> = 
     if (!isTauri()) { set({ heatmapMonthSummaryPrev: EMPTY_MONTH_SUMMARY }); return; }
     const db = await getDb();
     set({ heatmapMonthSummaryPrev: await queryMonthSummary(db, startDate, endDate) });
+  },
+
+  loadHeatmapWeekGoalShare: async (startDate, endDate) => {
+    if (!isTauri()) { set({ heatmapWeekGoalShare: computeGoalShare(dbGetDoneTaskRows(startDate, endDate)) }); return; }
+    set({ heatmapWeekGoalShare: await queryGoalShare(await getDb(), startDate, endDate) });
+  },
+  loadHeatmapMonthGoalShare: async (startDate, endDate) => {
+    if (!isTauri()) { set({ heatmapMonthGoalShare: computeGoalShare(dbGetDoneTaskRows(startDate, endDate)) }); return; }
+    set({ heatmapMonthGoalShare: await queryGoalShare(await getDb(), startDate, endDate) });
+  },
+
+  loadGoldenHours: async (force = false) => {
+    const now = new Date();
+    const to = format(subDays(now, 1), 'yyyy-MM-dd');
+    const from = format(subDays(now, GOLDEN_LOOKBACK_DAYS), 'yyyy-MM-dd');
+    if (!force && get().goldenHours?.to === to) return;
+    let slots: ScheduledSlot[];
+    if (!isTauri()) {
+      slots = dbGetScheduledSlots(from, to);
+    } else {
+      const db = await getDb();
+      slots = await db.select<ScheduledSlot[]>(
+        `SELECT tte.date, tte.start_time, tte.end_time, t.is_done, t.category
+         FROM task_time_entries tte
+         JOIN tasks t ON t.id = tte.task_id
+         WHERE tte.date >= $1 AND tte.date <= $2`,
+        [from, to]
+      );
+    }
+    set({ goldenHours: computeGoldenHours(slots, from, to) });
   },
 });

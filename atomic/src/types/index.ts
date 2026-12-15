@@ -19,6 +19,8 @@ export interface Task {
   // Lịch lặp theo thứ/giờ (JSON, xem utils/repeatSchedule.ts). Cột chỉ nằm trên
   // template; khi đọc ra, instance được gán lịch của template để modal hiện đúng.
   repeat_days: string | null;
+  // Mục tiêu năm mà task phục vụ (goals.id), null = không thuộc mục tiêu nào.
+  goal_id: number | null;
 }
 
 export interface NewTask {
@@ -28,6 +30,7 @@ export interface NewTask {
   date: string;
   repeat_daily?: number;
   repeat_days?: string | null;
+  goal_id?: number | null;
 }
 
 export interface TaskUpdate {
@@ -39,6 +42,7 @@ export interface TaskUpdate {
   repeat_end_date?: string | null;
   color?: string | null;
   repeat_days?: string | null;
+  goal_id?: number | null;
 }
 
 export interface TaskTimeEntry {
@@ -81,6 +85,41 @@ export interface GoalUpdate {
   status?: GoalStatus;
   progress?: number;
   position?: number;
+}
+
+/** Thời gian đã bỏ ra cho một mục tiêu — tính từ task đã xong có gắn goal_id (phút theo khung giờ). */
+export interface GoalTimeStat {
+  goal_id: number;
+  weekMins: number;     // tuần hiện tại (CN → T7)
+  quarterMins: number;  // quý hiện tại
+  totalMins: number;    // mọi lúc
+  doneTasks: number;
+  lastDate: string | null;  // ngày gần nhất có task xong
+  nextDate: string | null;  // ngày sớm nhất từ hôm nay có task chưa xong
+}
+
+/** Một mục tiêu trong khối "Thời gian cho mục tiêu năm" của Heatmap. */
+export interface GoalShareItem {
+  goal_id: number;
+  title: string;
+  category: Category;
+  tasks: number;
+  minutes: number;
+}
+
+export interface GoalShare {
+  totalTasks: number;    // mọi task đã xong trong kỳ
+  totalMinutes: number;
+  goals: GoalShareItem[];
+}
+
+/** Một khung giờ đã xếp lịch (dùng để tính giờ vàng). */
+export interface ScheduledSlot {
+  date: string;
+  start_time: string;
+  end_time: string;
+  is_done: number;
+  category: Category;
 }
 
 export interface GoalChecklistItem {

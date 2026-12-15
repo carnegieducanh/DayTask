@@ -9,6 +9,7 @@ import {
   dbGetTaskTagsForDate, dbSetTaskTags, dbGetCalendarTaskTags,
 } from '../mockDb';
 import { getDb } from '../db';
+import { dbSyncChecklistFromTask, dbUnlinkChecklistTasks } from '../weeklyChecklistDb';
 import type { AppState } from '../appStore';
 import { repeatSlotOn } from '../../utils/repeatSchedule';
 
@@ -17,7 +18,7 @@ type Db = Awaited<ReturnType<typeof getDb>>;
 // Cột dùng cho mọi SELECT task. Instance không có repeat_days riêng (cột chỉ ghi trên
 // template) → lấy lịch của template, để modal sửa task mở từ instance vẫn thấy đúng lịch.
 const TASK_COLUMNS = `t.id, t.title, t.description, t.category, t.date, t.is_done, t.repeat_daily,
-  t.series_id, t.repeat_end_date, t.created_at, t.color, t.deck_position,
+  t.series_id, t.repeat_end_date, t.created_at, t.color, t.deck_position, t.goal_id,
   COALESCE(t.repeat_days, (SELECT tpl.repeat_days FROM tasks tpl WHERE tpl.id = t.series_id)) AS repeat_days`;
 
 export interface CreatedInstance {
@@ -44,8 +45,9 @@ async function materializeRepeats(db: Db, start: string, end: string, scheduledO
   const templates = await db.select<{
     id: number; title: string; category: Category; date: string; created_at: string;
     deck_position: number | null; repeat_end_date: string | null; repeat_days: string | null;
+    goal_id: number | null;
   }[]>(
-    `SELECT id, title, category, date, created_at, deck_position, repeat_end_date, repeat_days FROM tasks
+    `SELECT id, title, category, date, created_at, deck_position, repeat_end_date, repeat_days, goal_id FROM tasks
      WHERE repeat_daily = 1 AND series_id IS NULL AND date < $2
        AND (repeat_end_date IS NULL OR repeat_end_date >= $1)
        ${scheduledOnly ? 'AND repeat_days IS NOT NULL' : ''}`,
@@ -72,9 +74,9 @@ async function materializeRepeats(db: Db, start: string, end: string, scheduledO
 
       // deck_position lấy theo template để khay giữ thứ tự đã sắp (xem reorderDeckTasks).
       const result = await db.execute(
-        `INSERT OR IGNORE INTO tasks (title, description, category, date, is_done, repeat_daily, series_id, created_at, deck_position)
-         VALUES ($1, NULL, $2, $3, 0, 0, $4, $5, $6)`,
-        [tpl.title, tpl.category, date, tpl.id, tpl.created_at, tpl.deck_position]
+        `INSERT OR IGNORE INTO tasks (title, description, category, date, is_done, repeat_daily, series_id, created_at, deck_position, goal_id)
+         VALUES ($1, NULL, $2, $3, 0, 0, $4, $5, $6, $7)`,
+        [tpl.title, tpl.category, date, tpl.id, tpl.created_at, tpl.deck_position, tpl.goal_id]
       );
       // Bị IGNORE (luồng khác vừa tạo cùng ngày) thì lastInsertId là id cũ — không được dùng.
       if (!result.rowsAffected || !result.lastInsertId) continue;
@@ -103,7 +105,7 @@ async function materializeRepeats(db: Db, start: string, end: string, scheduledO
           id: newId, title: tpl.title, description: null, category: tpl.category, date,
           is_done: 0, repeat_daily: 0, series_id: tpl.id, repeat_end_date: null,
           created_at: tpl.created_at, color: null, deck_position: tpl.deck_position,
-          repeat_days: tpl.repeat_days,
+          repeat_days: tpl.repeat_days, goal_id: tpl.goal_id,
         },
         entry,
         tagIds: tplTagCache.get(tpl.id) ?? [],
@@ -170,6 +172,8 @@ export interface TaskSlice {
   pendingDeleteTask: Task | null;
   // Tăng mỗi khi lịch lặp của 1 chuỗi đổi → nơi tạo trước instance (dải tuần Today) chạy lại.
   repeatScheduleVersion: number;
+  // Tăng khi tích/bỏ tích task làm đổi mục checklist tuần đã "Lên lịch" → checklist tải lại.
+  checklistVersion: number;
 
   loadTasks: (date: string) => Promise<{ tasks: Task[]; taskTimeEntries: TaskTimeEntry[] }>;
   loadCalendarTasks: (startDate: string, endDate: string) => Promise<void>;
@@ -177,7 +181,8 @@ export interface TaskSlice {
   loadTimeEntries: (date: string) => Promise<void>;
   saveTimeEntry: (taskId: number, date: string, startTime: string, endTime: string) => Promise<void>;
   deleteTimeEntry: (taskId: number, date: string) => Promise<void>;
-  addTask: (task: NewTask, timeEntry?: { startTime: string; endTime: string }, tagIds?: number[]) => Promise<void>;
+  /** Trả về id task mới (null nếu không tạo được). */
+  addTask: (task: NewTask, timeEntry?: { startTime: string; endTime: string }, tagIds?: number[]) => Promise<number | null>;
   duplicateTask: (sourceId: number, date: string, timeEntry?: { startTime: string; endTime: string }) => Promise<void>;
   updateTask: (id: number, updates: TaskUpdate) => Promise<void>;
   toggleTask: (id: number) => Promise<void>;
@@ -192,6 +197,38 @@ export interface TaskSlice {
   updateCategoryColor: (category: Category, color: string) => Promise<void>;
 }
 
+type SliceGet = () => AppState;
+type SliceSet = (partial: Partial<AppState>) => void;
+
+// Task mới có thể ở ngày khác ngày đang chọn (Lên lịch từ checklist tuần) → đưa luôn vào cache
+// lịch để dải tuần / tab Lịch / checklist thấy ngay. Task lặp thì để ensureRepeatInstances lo.
+function addToCalendarCache(
+  get: SliceGet,
+  set: SliceSet,
+  task: Task,
+  timeEntry?: { startTime: string; endTime: string },
+  tagIds?: number[],
+) {
+  if (task.repeat_daily) return;
+  set({
+    calendarTasks: [...get().calendarTasks.filter((t) => t.id !== task.id), task],
+    calendarTimeEntries: timeEntry
+      ? [
+          ...get().calendarTimeEntries.filter((e) => !(e.task_id === task.id && e.date === task.date)),
+          { task_id: task.id, date: task.date, start_time: timeEntry.startTime, end_time: timeEntry.endTime },
+        ]
+      : get().calendarTimeEntries,
+    ...(tagIds?.length ? { calendarTaskTags: { ...get().calendarTaskTags, [task.id]: tagIds } } : {}),
+  });
+}
+
+// Mục checklist tuần đã "Lên lịch" thành task này: tích/bỏ tích task → mục checklist theo cùng.
+async function syncChecklist(get: SliceGet, set: SliceSet, taskId: number, isDone: boolean) {
+  if (await dbSyncChecklistFromTask(taskId, isDone)) {
+    set({ checklistVersion: get().checklistVersion + 1 });
+  }
+}
+
 export const createTaskSlice: StateCreator<AppState, [], [], TaskSlice> = (set, get) => ({
   tasks: [],
   calendarTasks: [],
@@ -201,6 +238,7 @@ export const createTaskSlice: StateCreator<AppState, [], [], TaskSlice> = (set, 
   categoryColors: { ...DEFAULT_CATEGORY_COLORS },
   pendingDeleteTask: null,
   repeatScheduleVersion: 0,
+  checklistVersion: 0,
 
   loadTasks: async (date) => {
     if (!isTauri()) {
@@ -395,6 +433,7 @@ export const createTaskSlice: StateCreator<AppState, [], [], TaskSlice> = (set, 
         calendarTasks: clearDone(get().calendarTasks),
       });
     }
+    if (wasDone) await syncChecklist(get, set, taskId, false);
 
     get().pushHistory({
       label: task?.title ?? '',
@@ -417,18 +456,19 @@ export const createTaskSlice: StateCreator<AppState, [], [], TaskSlice> = (set, 
         title: task.title, description: task.description ?? null, category: task.category,
         date: task.date, is_done: 0, repeat_daily: task.repeat_daily ?? 0,
         series_id: null, repeat_end_date: null, color: null, deck_position: null,
-        repeat_days: repeatDays,
+        repeat_days: repeatDays, goal_id: task.goal_id ?? null,
       });
       if (timeEntry) dbSaveTimeEntry(newTask.id, task.date, timeEntry.startTime, timeEntry.endTime);
       if (tagIds?.length) dbSetTaskTags(newTask.id, tagIds);
       set({ tasks: dbGetTasks(get().selectedDate), taskTimeEntries: dbGetTimeEntries(get().selectedDate), taskTags: dbGetTaskTagsForDate(get().selectedDate) });
+      addToCalendarCache(get, set, newTask, timeEntry, tagIds);
       if (tagIds?.length) await get().loadTagCategories();
-      return;
+      return newTask.id;
     }
     const db = await getDb();
     const result = await db.execute(
-      `INSERT INTO tasks (title, description, category, date, repeat_daily, repeat_days) VALUES ($1, $2, $3, $4, $5, $6)`,
-      [task.title, task.description ?? null, task.category, task.date, task.repeat_daily ?? 0, repeatDays]
+      `INSERT INTO tasks (title, description, category, date, repeat_daily, repeat_days, goal_id) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [task.title, task.description ?? null, task.category, task.date, task.repeat_daily ?? 0, repeatDays, task.goal_id ?? null]
     );
     const newTaskId = result.lastInsertId;
     if (timeEntry && newTaskId) {
@@ -443,8 +483,16 @@ export const createTaskSlice: StateCreator<AppState, [], [], TaskSlice> = (set, 
       }
     }
     await get().loadTasks(get().selectedDate);
+    if (newTaskId) {
+      addToCalendarCache(get, set, {
+        id: newTaskId, title: task.title, description: task.description ?? null, category: task.category,
+        date: task.date, is_done: 0, repeat_daily: task.repeat_daily ?? 0, series_id: null, repeat_end_date: null,
+        color: null, repeat_days: repeatDays, deck_position: null, created_at: '', goal_id: task.goal_id ?? null,
+      }, timeEntry, tagIds);
+    }
     // Tag mới tạo trong modal chỉ có category (→ màu) sau khi gắn vào task đầu tiên
     if (tagIds?.length) await get().loadTagCategories();
+    return newTaskId ?? null;
   },
 
   duplicateTask: async (sourceId, date, timeEntry) => {
@@ -456,7 +504,7 @@ export const createTaskSlice: StateCreator<AppState, [], [], TaskSlice> = (set, 
       const newTask = dbAddTask({
         title: source.title, description: source.description, category: source.category,
         date, is_done: 0, repeat_daily: 0, series_id: null, repeat_end_date: null, color: source.color, repeat_days: null,
-        deck_position: null,
+        deck_position: null, goal_id: source.goal_id,
       });
       if (timeEntry) dbSaveTimeEntry(newTask.id, date, timeEntry.startTime, timeEntry.endTime);
       if (sourceTagIds.length) dbSetTaskTags(newTask.id, sourceTagIds);
@@ -478,8 +526,8 @@ export const createTaskSlice: StateCreator<AppState, [], [], TaskSlice> = (set, 
 
     const db = await getDb();
     const result = await db.execute(
-      `INSERT INTO tasks (title, description, category, date, repeat_daily, color) VALUES ($1, $2, $3, $4, 0, $5)`,
-      [source.title, source.description, source.category, date, source.color]
+      `INSERT INTO tasks (title, description, category, date, repeat_daily, color, goal_id) VALUES ($1, $2, $3, $4, 0, $5, $6)`,
+      [source.title, source.description, source.category, date, source.color, source.goal_id]
     );
     const newTaskId = result.lastInsertId;
     if (!newTaskId) return;
@@ -496,7 +544,7 @@ export const createTaskSlice: StateCreator<AppState, [], [], TaskSlice> = (set, 
     const newCalendarTask: Task = {
       id: newTaskId, title: source.title, description: source.description, category: source.category,
       date, is_done: 0, repeat_daily: 0, series_id: null, repeat_end_date: null, color: source.color, repeat_days: null,
-      deck_position: null, created_at: '',
+      deck_position: null, created_at: '', goal_id: source.goal_id,
     };
     set({
       calendarTasks: [...get().calendarTasks, newCalendarTask],
@@ -548,6 +596,7 @@ export const createTaskSlice: StateCreator<AppState, [], [], TaskSlice> = (set, 
       });
     const bumpScheduleVersion = () => {
       if (scheduleChanged || turningOn) set({ repeatScheduleVersion: get().repeatScheduleVersion + 1 });
+      if (updates.is_done !== undefined) void syncChecklist(get, set, id, updates.is_done === 1);
     };
 
     if (!isTauri()) {
@@ -573,8 +622,8 @@ export const createTaskSlice: StateCreator<AppState, [], [], TaskSlice> = (set, 
       return;
     }
 
-    // Series task: route fields to series (title/category) vs instance (description)
-    const SERIES_FIELDS: (keyof TaskUpdate)[] = ['title', 'category'];
+    // Series task: route fields to series (title/category/goal) vs instance (description)
+    const SERIES_FIELDS: (keyof TaskUpdate)[] = ['title', 'category', 'goal_id'];
     const INSTANCE_FIELDS: (keyof TaskUpdate)[] = ['description', 'is_done'];
 
     const seriesEntries = SERIES_FIELDS.filter((f) => f in updates);
@@ -656,6 +705,7 @@ export const createTaskSlice: StateCreator<AppState, [], [], TaskSlice> = (set, 
       dbUpdateTask(id, { is_done: newDone });
       set({ tasks: dbGetTasks(get().selectedDate) });
       syncCalendar();
+      await syncChecklist(get, set, id, newDone === 1);
       return;
     }
 
@@ -663,6 +713,7 @@ export const createTaskSlice: StateCreator<AppState, [], [], TaskSlice> = (set, 
     await db.execute('UPDATE tasks SET is_done = $1 WHERE id = $2', [newDone, id]);
     await get().loadTasks(get().selectedDate);
     syncCalendar();
+    await syncChecklist(get, set, id, newDone === 1);
   },
 
   deleteTask: async (id) => {
@@ -723,6 +774,7 @@ export const createTaskSlice: StateCreator<AppState, [], [], TaskSlice> = (set, 
     }
     set({ pendingDeleteTask: null });
     dropFromState(get, set, removeIds);
+    await dbUnlinkChecklistTasks([...removeIds]);
     if (!isTauri()) {
       dbDeleteTask(task.id);
       return;

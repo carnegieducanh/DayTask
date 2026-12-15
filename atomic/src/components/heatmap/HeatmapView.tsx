@@ -10,6 +10,8 @@ import { useT } from '../../i18n';
 import type { Category, CategoryStat, TagStat } from '../../types';
 import HeatmapGrid from './HeatmapGrid';
 import TopStatsSection, { type StatItem } from './TopStatsSection';
+import GoalShareBlock from './GoalShareBlock';
+import GoldenHoursSection from './GoldenHoursSection';
 import { fmtMinutes, fmtHoursFloat, fmtDateRange } from './heatmapFormat';
 
 // ── Small presentational pieces ─────────────────────────────────────────────
@@ -141,6 +143,8 @@ export default function HeatmapView() {
     loadHeatmapMonthCategoryStats, loadHeatmapMonthCategoryStatsPrev, loadHeatmapMonthTagStats, loadHeatmapMonthTagStatsPrev,
     loadHeatmapWeekDayActivity, loadHeatmapWeekDayDurations, loadHeatmapMonthSummary, loadHeatmapMonthSummaryPrev,
     getStreak,
+    heatmapWeekGoalShare, heatmapMonthGoalShare, loadHeatmapWeekGoalShare, loadHeatmapMonthGoalShare,
+    goldenHours, loadGoldenHours,
     language, categoryColors,
   } = useAppStore();
   const [streak, setStreak] = useState(0);
@@ -161,6 +165,11 @@ export default function HeatmapView() {
     getStreak().then(setStreak);
   }, [selectedYear]);
 
+  // Giờ vàng: 90 ngày gần nhất tới hôm qua, không theo năm đang xem — tính lại mỗi lần mở tab
+  useEffect(() => {
+    loadGoldenHours(true);
+  }, []);
+
   // Week tier — navigable via weekOffset, independent of the year picker above.
   const weekStartDate = useMemo(
     () => addWeeks(startOfWeek(new Date(), { weekStartsOn: 0 }), weekOffset),
@@ -180,6 +189,7 @@ export default function HeatmapView() {
     loadHeatmapWeekTagStatsPrev(prevWeekStart, prevWeekEnd, sortBy);
     loadHeatmapWeekDayActivity(weekStart, weekEnd);
     loadHeatmapWeekDayDurations(weekStart, weekEnd);
+    loadHeatmapWeekGoalShare(weekStart, weekEnd);
   }, [heatmapMode, weekStartDate, weekEndDate]);
 
   // Month tier — navigable via monthOffset, independent of the year picker above.
@@ -203,6 +213,7 @@ export default function HeatmapView() {
     loadHeatmapMonthTagStatsPrev(prevMonthStart, prevMonthEnd, sortBy);
     loadHeatmapMonthSummary(monthStart, monthEnd);
     loadHeatmapMonthSummaryPrev(prevMonthStart, prevMonthEnd);
+    loadHeatmapMonthGoalShare(monthStart, monthEnd);
     loadHeatmapTopTagHours(`${format(monthStartDate, 'yyyy-MM')}-`);
   }, [heatmapMode, monthStartDate, monthEndDate]);
 
@@ -450,6 +461,8 @@ export default function HeatmapView() {
               })}
             </div>
 
+            <GoalShareBlock share={heatmapWeekGoalShare} mode={heatmapMode} emptyText={t.heatmap.goalShareEmptyWeek} />
+
             <TopStatsSection
               title={weekPeriodTitle}
               mode={heatmapMode}
@@ -528,6 +541,8 @@ export default function HeatmapView() {
               )}
             </div>
 
+            <GoalShareBlock share={heatmapMonthGoalShare} mode={heatmapMode} emptyText={t.heatmap.goalShareEmptyMonth} />
+
             <TopStatsSection
               title={monthPeriodTitle}
               mode={heatmapMode}
@@ -545,9 +560,22 @@ export default function HeatmapView() {
           </section>
         )}
 
-        {/* ═══════════════════════ III · NĂM ═══════════════════════ */}
+        {/* ═══════════════════════ III · GIỜ VÀNG ═══════════════════════
+            90 ngày gần nhất tính tới hôm qua → chỉ có ở năm hiện tại, như Tuần/Tháng */}
+        {isCurrentYear && (
+          <GoldenHoursSection
+            data={goldenHours}
+            head={(period) => (
+              <SectionHead num="III" title={t.heatmap.goldenTitle}>
+                {period}
+              </SectionHead>
+            )}
+          />
+        )}
+
+        {/* ═══════════════════════ IV · NĂM ═══════════════════════ */}
         <section className="hv-section">
-          <SectionHead num={isCurrentYear ? 'III' : 'I'} title={t.heatmap.tierYear} />
+          <SectionHead num={isCurrentYear ? 'IV' : 'I'} title={t.heatmap.tierYear} />
 
           <div className="hv-figures">
             <Figure label={t.heatmap.currentStreak} value={streak} sub={t.heatmap.streakDays} />

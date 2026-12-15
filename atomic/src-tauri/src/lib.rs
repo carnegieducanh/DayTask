@@ -514,6 +514,24 @@ pub fn run() {
             DROP TABLE color_upgrade;",
             kind: MigrationKind::Up,
         },
+        // Task gắn với một mục tiêu năm (goals.id). NULL = không thuộc mục tiêu nào.
+        // Không khai FK: xoá mục tiêu thì code tự gỡ liên kết (confirmDeleteGoal).
+        // Task lặp: template giữ goal_id, instance mới tạo chép theo template.
+        Migration {
+            version: 34,
+            description: "add_goal_id_to_tasks",
+            sql: "ALTER TABLE tasks ADD COLUMN goal_id INTEGER DEFAULT NULL;
+            CREATE INDEX IF NOT EXISTS idx_tasks_goal ON tasks (goal_id);",
+            kind: MigrationKind::Up,
+        },
+        // Mục checklist tuần bấm "Lên lịch" → task; tích task thì mục checklist tích theo
+        Migration {
+            version: 35,
+            description: "add_task_id_to_weekly_checklist",
+            sql: "ALTER TABLE weekly_checklist ADD COLUMN task_id INTEGER DEFAULT NULL;
+            CREATE INDEX IF NOT EXISTS idx_weekly_checklist_task ON weekly_checklist (task_id);",
+            kind: MigrationKind::Up,
+        },
     ];
 
     #[tauri::command]
