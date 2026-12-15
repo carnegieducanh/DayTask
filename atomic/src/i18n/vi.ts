@@ -206,6 +206,10 @@ export const vi = {
     categoryStatsTitle: "Thời gian theo danh mục",
     overviewTitle: "Tổng quan",
     weekMore: (n: number) => `+${n} task`,
+    weekLeanLead: "Tuần này nghiêng về",
+    weekLeanOpen: "Xem thống kê tuần này ở Heatmap",
+    weekLeanCatTip: (name: string, time: string) => `Top danh mục tuần này: ${name} — ${time}`,
+    weekLeanTagTip: (name: string, time: string) => `Top tag tuần này: ${name} — ${time}`,
   },
   taskCard: {
     markDone: "Đánh dấu xong",

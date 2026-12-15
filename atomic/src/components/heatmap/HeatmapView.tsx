@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import './heatmap.css';
 import { startOfWeek, endOfWeek, startOfMonth, endOfMonth, addWeeks, addMonths, addDays, isToday, format } from 'date-fns';
 import { vi as viLocale } from 'date-fns/locale';
@@ -96,6 +96,36 @@ function barPct(value: number, max: number): number {
   return Math.max(4, Math.round((value / Math.max(max, 1)) * 100));
 }
 
+// ── Cuộn tới đích được đặt từ tab khác (vd. chú thích dưới đồng hồ Today) ────
+
+// Nhảy thẳng tới đích ngay trước lần vẽ đầu tiên (useLayoutEffect) — không trượt.
+function useScrollTarget(wrapRef: RefObject<HTMLDivElement | null>) {
+  useLayoutEffect(() => {
+    if (!useAppStore.getState().heatmapScrollTarget) return;
+    const wrap = wrapRef.current;
+    // Mục Tuần đứng đầu trang → .hv-topstats đầu tiên là của tuần.
+    const target = wrap?.querySelector<HTMLElement>('.hv-topstats');
+    if (!wrap || !target) return;
+    useAppStore.getState().setHeatmapScrollTarget(null);
+
+    // Mục đang ở đầu hiệu ứng vào tab (translateY) → trừ đi để đo đúng vị trí đứng yên.
+    const section = target.closest<HTMLElement>('.hv-section');
+    const shift = section ? new DOMMatrixReadOnly(getComputedStyle(section).transform).m42 : 0;
+    const offset = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.5;
+    const max = wrap.scrollHeight - wrap.clientHeight;
+    wrap.scrollTop = Math.max(0, Math.min(max,
+      wrap.scrollTop + target.getBoundingClientRect().top - wrap.getBoundingClientRect().top - shift - offset));
+
+    target.classList.add('is-focused');
+    const onEnd = (e: AnimationEvent) => {
+      if (e.target !== target || e.animationName !== 'hv-topstats-focus') return; // bỏ qua animation của con
+      target.classList.remove('is-focused');
+      target.removeEventListener('animationend', onEnd);
+    };
+    target.addEventListener('animationend', onEnd);
+  }, [wrapRef]);
+}
+
 // ── HeatmapView ─────────────────────────────────────────────────────────────
 
 export default function HeatmapView() {
@@ -121,6 +151,7 @@ export default function HeatmapView() {
   const [monthOffset, setMonthOffset] = useState(0); // 0 = current month, -1 = last month, ...
   const contentRef = useRef<HTMLDivElement>(null);
   useSmoothScroll(contentRef);
+  useScrollTarget(contentRef);
   const dateLocale = language === 'vi' ? viLocale : undefined;
 
   useEffect(() => {

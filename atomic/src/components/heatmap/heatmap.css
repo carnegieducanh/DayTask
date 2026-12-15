@@ -542,6 +542,25 @@
   gap: 1.25rem;
 }
 
+/* Vừa được dẫn tới từ tab khác (chú thích dưới đồng hồ Today): một lớp son rất
+   nhạt rồi tan dần. box-shadow lan ra = viền đệm, không đổi bố cục. */
+.hv-topstats.is-focused {
+  border-radius: 2px;
+  animation: hv-topstats-focus 1.8s ease-out both;
+}
+
+@keyframes hv-topstats-focus {
+  0%,
+  35% {
+    background: color-mix(in srgb, var(--hv-seal) 7%, transparent);
+    box-shadow: 0 0 0 0.875rem color-mix(in srgb, var(--hv-seal) 7%, transparent);
+  }
+  100% {
+    background: transparent;
+    box-shadow: 0 0 0 0.875rem transparent;
+  }
+}
+
 .hv-topstats-head {
   display: flex;
   align-items: flex-end;

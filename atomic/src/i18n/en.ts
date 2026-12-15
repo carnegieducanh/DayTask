@@ -208,6 +208,10 @@ export const en: typeof vi = {
     categoryStatsTitle: "Time by category",
     overviewTitle: "Overview",
     weekMore: (n: number) => `+${n} more`,
+    weekLeanLead: "This week leans toward",
+    weekLeanOpen: "See this week's stats in Heatmap",
+    weekLeanCatTip: (name: string, time: string) => `Top category this week: ${name} — ${time}`,
+    weekLeanTagTip: (name: string, time: string) => `Top tag this week: ${name} — ${time}`,
   },
   taskCard: {
     markDone: "Mark as done",

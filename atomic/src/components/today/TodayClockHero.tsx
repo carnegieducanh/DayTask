@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { format } from "date-fns";
 import { useT } from "../../i18n";
+import TodayWeekLean from "./TodayWeekLean";
 
 // Always shows the real current time/date — independent of selectedDate.
 export default function TodayClockHero() {
@@ -33,6 +35,7 @@ export default function TodayClockHero() {
         <span className="today-clock-colon">:</span>
         {mm}
       </div>
+      <TodayWeekLean today={format(now, "yyyy-MM-dd")} />
     </div>
   );
 }

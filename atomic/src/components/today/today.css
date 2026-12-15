@@ -505,6 +505,99 @@
   transform: translateY(-0.06em);
 }
 
+/* Chú thích dưới đồng hồ: "Tuần này nghiêng về ● danh mục · #tag".
+   contain: inline-size → không làm cột đồng hồ rộng ra, dài hơn đồng hồ thì xuống
+   dòng. Luôn giữ chỗ một dòng (kể cả khi trống) để đồng hồ không nhích. */
+.today-clock-lean {
+  align-self: stretch;
+  contain: inline-size;
+  min-height: 1.4em;
+  font-family: var(--td-serif);
+  font-style: italic;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  text-align: center;
+  text-wrap: balance;
+  color: color-mix(in srgb, var(--clock-date-color) 68%, transparent);
+}
+
+/* Có số liệu thì là nút → mở Heatmap, cuộn tới top danh mục/tag của tuần. */
+button.today-clock-lean {
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+button.today-clock-lean:hover {
+  opacity: 0.75;
+}
+
+button.today-clock-lean:focus-visible {
+  outline: 1px solid var(--td-rule);
+  outline-offset: 4px;
+}
+
+.today-clock-lean-in {
+  animation: today-lean-in 0.5s ease both;
+}
+
+/* "Tuần này nghiêng về" không bao giờ bị tách. */
+.today-clock-lean-lead {
+  white-space: nowrap;
+}
+
+/* Cụm tên + giờ là một khối: không vừa một dòng với câu dẫn thì cả cụm xuống
+   dòng 2 (khối tự co theo bề ngang cột đồng hồ, quá dài thì ngắt sau "·"). */
+.today-clock-lean-items {
+  display: inline-block;
+}
+
+.today-clock-lean-item {
+  font-style: normal;
+  white-space: nowrap;
+  color: var(--clock-date-color);
+}
+
+.today-clock-lean-time {
+  margin-left: 0.35em;
+  font-style: italic;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: color-mix(in srgb, var(--clock-date-color) 68%, transparent);
+}
+
+.today-clock-lean-dot {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.35em;
+  border-radius: 50%;
+  vertical-align: 0.1em;
+}
+
+.today-clock-lean-hash {
+  margin-right: 0.05em;
+  font-weight: 600;
+}
+
+/* Dấu "·" nằm trong mục trước (nowrap); khoảng trắng thường phía sau bù phần còn lại. */
+.today-clock-lean-sep {
+  margin: 0 0.2em 0 0.45em;
+  font-style: normal;
+  color: color-mix(in srgb, var(--clock-date-color) 68%, transparent);
+}
+
+@keyframes today-lean-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 /* ── Dải tuần — kiểu sổ kế hoạch tuần in: 7 cột ngăn bằng đường kẻ dọc,
    đầu cột là thứ (chữ hoa nhỏ) + ngày (Lora), kẻ ngang dưới đầu cột. ── */
 .today-week-strip {

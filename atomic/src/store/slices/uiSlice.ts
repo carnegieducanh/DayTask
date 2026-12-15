@@ -24,8 +24,13 @@ export interface UiSlice {
   customAccentColor: string;
   savedAccentColors: string[];
   birthDate: string | null; // 'YYYY-MM-DD' — tab Tầm nhìn dùng để tính tuổi
+  /** Đích cuộn một lần khi HeatmapView mount (HeatmapView tự xóa sau khi cuộn). */
+  heatmapScrollTarget: 'weekTop' | null;
 
   setActiveTab: (tab: Tab) => void;
+  /** Mở tab Heatmap và cuộn tới top danh mục/tag của tuần hiện tại. */
+  openHeatmapWeekTop: () => void;
+  setHeatmapScrollTarget: (target: 'weekTop' | null) => void;
   toggleTheme: () => void;
   setUiScale: (scale: number) => void;
   setLanguage: (lang: Language) => void;
@@ -65,8 +70,18 @@ export const createUiSlice: StateCreator<AppState, [], [], UiSlice> = (set, get)
   customAccentColor: localStorage.getItem('customAccentColor') ?? '#185FA5',
   savedAccentColors: JSON.parse(localStorage.getItem('savedAccentColors') ?? '[]'),
   birthDate: localStorage.getItem('birthDate') || null,
+  heatmapScrollTarget: null,
 
   setActiveTab: (tab) => set({ activeTab: tab }),
+
+  openHeatmapWeekTop: () => {
+    // Mục Tuần của Heatmap chỉ hiện ở năm hiện tại.
+    const year = new Date().getFullYear();
+    if (get().selectedYear !== year) get().setSelectedYear(year);
+    set({ heatmapScrollTarget: 'weekTop', activeTab: 'heatmap' });
+  },
+
+  setHeatmapScrollTarget: (target) => set({ heatmapScrollTarget: target }),
 
   setUiScale: (scale) => {
     localStorage.setItem('uiScale', String(scale));
