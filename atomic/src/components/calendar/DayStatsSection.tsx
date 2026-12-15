@@ -9,7 +9,7 @@ function StatsPopover({
   stats,
   pos,
   otherMins = 0,
-  otherColor = '#7C7C7C',
+  otherColor = '#616161',
 }: {
   stats: DayStat[];
   pos: { top: number; left: number };
@@ -72,7 +72,7 @@ function StatsPopover({
 export default function DayStatsSection({
   stats,
   otherMins = 0,
-  otherColor = '#7C7C7C',
+  otherColor = '#616161',
   doneMins,
   totalMins,
   showCatDone = false,

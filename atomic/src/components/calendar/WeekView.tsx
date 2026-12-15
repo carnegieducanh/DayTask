@@ -7,15 +7,9 @@ import { IconTrash, IconCheck } from '@tabler/icons-react';
 import { useT } from '../../i18n';
 import type { Task, CategoryColors, TaskTimeEntry } from '../../types';
 import { useAppStore } from '../../store/appStore';
+import { COLOR_PALETTE } from '../../utils/colorPalette';
 import { calcDayStats, calcOtherDayMins } from './calendarUtils';
 import DayStatsSection from './DayStatsSection';
-
-const COLOR_PALETTE: string[] = [
-  '#C05476', '#E3683E', '#D8BE5E', '#489160', '#6E72C3', '#A75ABA',
-  '#D85675', '#DD7835', '#BCC256', '#429A8E', '#828BC2', '#957367',
-  '#DA5234', '#E0963C', '#82AA57', '#4B99D2', '#AE9CCE', '#7C7C7C',
-  '#D38179', '#E4B751', '#54AD7F', '#6489DF', '#A277AF', '#A3978B',
-];
 
 function calcDuration(start: string, end: string): string {
   const [sh, sm] = start.split(':').map(Number);
@@ -130,7 +124,7 @@ export default function WeekView({
         // unfiltered for the "done / total scheduled" split) — Week view only ever shows a single
         // done-only number here, so pre-filter to done tasks to match the rest of this column's stats.
         const otherMins = calcOtherDayMins(tasks.filter((task) => task.is_done === 1), timeEntries, dateStr);
-        const otherColor = categoryColors['other'] ?? '#7C7C7C';
+        const otherColor = categoryColors['other'] ?? '#616161';
 
         return (
           <div key={dateStr} className="cal-week-col">

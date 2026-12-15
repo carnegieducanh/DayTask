@@ -7,14 +7,8 @@ import { IconClock, IconX, IconTrash, IconCheck } from '@tabler/icons-react';
 import { useT } from '../../i18n';
 import type { Task, CategoryColors, TaskTimeEntry } from '../../types';
 import { useAppStore } from '../../store/appStore';
+import { COLOR_PALETTE } from '../../utils/colorPalette';
 import { calcDayStats, formatMins } from './calendarUtils';
-
-const COLOR_PALETTE: string[] = [
-  '#C05476', '#E3683E', '#D8BE5E', '#489160', '#6E72C3', '#A75ABA',
-  '#D85675', '#DD7835', '#BCC256', '#429A8E', '#828BC2', '#957367',
-  '#DA5234', '#E0963C', '#82AA57', '#4B99D2', '#AE9CCE', '#7C7C7C',
-  '#D38179', '#E4B751', '#54AD7F', '#6489DF', '#A277AF', '#A3978B',
-];
 
 export interface MonthViewProps {
   tasks: Task[];

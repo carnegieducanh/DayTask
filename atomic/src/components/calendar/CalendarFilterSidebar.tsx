@@ -201,7 +201,7 @@ export default function CalendarFilterSidebar({
               style={{ marginTop: breakdown.length > 0 ? 4 : 0 }}
             >
               <span className="cal-filter-breakdown-label">
-                <span className="cal-filter-dot" style={{ background: categoryColors['other'] ?? '#7C7C7C' }} />
+                <span className="cal-filter-dot" style={{ background: categoryColors['other'] ?? '#616161' }} />
                 <span className="cal-filter-breakdown-label-text">{t.cat.other}</span>
               </span>
               <span className="cal-filter-breakdown-mins">{formatMins(otherRangeMins)}</span>

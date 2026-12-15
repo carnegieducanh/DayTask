@@ -9,6 +9,7 @@ import {
 import { getDb } from '../db';
 import { DEFAULT_CATEGORY_COLORS } from './taskSlice';
 import { quartersToDb, quartersFromDb } from '../../utils/quarterUtils';
+import { upgradeLegacyColor } from '../../utils/colorPalette';
 import type { AppState } from '../appStore';
 
 type JournalEntryRow = { id: number; date: string; type: string; items: string; created_at: string; updated_at: string };
@@ -252,6 +253,13 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (_set,
       status: g.status === 'review' ? 'doing' : g.status,
       position: g.status === 'review' ? g.position + 1000 : g.position,
     }));
+    // Backup mang bảng màu cũ → màu Google Calendar cùng tên, giống migration v33
+    data.tasks = data.tasks.map((t) => ({ ...t, color: upgradeLegacyColor(t.color) }));
+    if (data.categoryColors) {
+      data.categoryColors = Object.fromEntries(
+        Object.entries(data.categoryColors).map(([cat, color]) => [cat, upgradeLegacyColor(color)])
+      ) as CategoryColors;
+    }
 
     if (!isTauri()) {
       mockTasks.length = 0;

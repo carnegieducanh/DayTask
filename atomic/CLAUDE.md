@@ -91,15 +91,19 @@ git push origin main && git push origin vX.Y.Z
 
 ## Bảng màu danh mục — COLOR_PALETTE
 
-Định nghĩa tại `AddTaskModal.tsx:6` và `AddGoalModal.tsx:6`.
-CSS: `.cat-color-popup` dùng `grid-template-columns: repeat(6, 20px)`.
+Định nghĩa duy nhất tại `src/utils/colorPalette.ts` (popup chọn màu danh mục trong AddTaskModal/AddGoalModal + menu chuột phải ở Day/Week/Month view và GoalCard đều import từ đây).
+CSS: `.cat-color-popup` / `.task-context-colors` dùng `grid-template-columns: repeat(6, 20px)`.
+
+24 màu sự kiện của Google Calendar, đúng thứ tự bảng chọn màu sự kiện trên calendar.google.com (từ 2026-12-15):
 
 ```
-Hàng 1 (nhạt/ấm):   #F28B82  #FAAFA8  #FF8A65  #FDD835  #CDDC39  #7CB342
-Hàng 2 (chuẩn/ấm):  #D50000  #E67C73  #F4511E  #F6BF26  #33B679  #0B8043
-Hàng 3 (lạnh):      #4DB6AC  #039BE5  #3F51B5  #7986CB  #8E24AA  #7B1FA2
-Hàng 4 (tím/xám):   #AB47BC  #CE93D8  #78909C  #9E9E9E  #616161  #546E7A
+Hàng 1: #AD1457 Radicchio  #D81B60 Cherry blossom  #E67C73 Flamingo  #D50000 Tomato    #F4511E Tangerine  #EF6C00 Pumpkin
+Hàng 2: #F09300 Mango      #F6BF26 Banana          #E4C441 Citron    #C0CA33 Avocado   #7CB342 Pistachio  #0B8043 Basil
+Hàng 3: #33B679 Sage       #009688 Eucalyptus      #039BE5 Peacock   #4285F4 Cobalt    #7986CB Lavender   #3F51B5 Blueberry
+Hàng 4: #B39DDB Wisteria   #9E69AF Amethyst        #8E24AA Grape     #795548 Cocoa     #616161 Graphite   #A79B8E Birch
 ```
+
+Bảng trước đó (bản dịu của chính 24 màu này, `#C05476`…) được đổi sang màu mới **cùng tên** bởi migration v33 (`category_colors` + `tasks.color`) và `upgradeLegacyColor()` khi nhập backup cũ — bảng ghép `LEGACY_COLOR_MAP` phải giữ khớp với SQL của v33.
 
 ## Cấu trúc thư mục chính
 

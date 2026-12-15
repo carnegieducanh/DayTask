@@ -489,6 +489,31 @@ pub fn run() {
             sql: "ALTER TABLE tasks ADD COLUMN repeat_days TEXT DEFAULT NULL;",
             kind: MigrationKind::Up,
         },
+        // Bảng màu đổi sang đúng 24 màu sự kiện của Google Calendar: màu cũ (bản dịu) → màu
+        // mới cùng tên, ở cả màu danh mục lẫn màu riêng của task. Cùng bảng ghép với
+        // LEGACY_COLOR_MAP trong src/utils/colorPalette.ts (dùng khi nhập backup cũ).
+        Migration {
+            version: 33,
+            description: "google_calendar_event_colors",
+            sql: "CREATE TEMP TABLE color_upgrade (old TEXT PRIMARY KEY, new TEXT NOT NULL);
+            INSERT INTO color_upgrade (old, new) VALUES
+                ('#C05476', '#AD1457'), ('#D85675', '#D81B60'), ('#D38179', '#E67C73'),
+                ('#DA5234', '#D50000'), ('#E3683E', '#F4511E'), ('#DD7835', '#EF6C00'),
+                ('#E0963C', '#F09300'), ('#E4B751', '#F6BF26'), ('#D8BE5E', '#E4C441'),
+                ('#BCC256', '#C0CA33'), ('#82AA57', '#7CB342'), ('#489160', '#0B8043'),
+                ('#54AD7F', '#33B679'), ('#429A8E', '#009688'), ('#4B99D2', '#039BE5'),
+                ('#6489DF', '#4285F4'), ('#828BC2', '#7986CB'), ('#6E72C3', '#3F51B5'),
+                ('#AE9CCE', '#B39DDB'), ('#A277AF', '#9E69AF'), ('#A75ABA', '#8E24AA'),
+                ('#957367', '#795548'), ('#7C7C7C', '#616161'), ('#A3978B', '#A79B8E');
+            UPDATE category_colors
+               SET color = (SELECT new FROM color_upgrade WHERE old = UPPER(category_colors.color))
+             WHERE UPPER(color) IN (SELECT old FROM color_upgrade);
+            UPDATE tasks
+               SET color = (SELECT new FROM color_upgrade WHERE old = UPPER(tasks.color))
+             WHERE UPPER(color) IN (SELECT old FROM color_upgrade);
+            DROP TABLE color_upgrade;",
+            kind: MigrationKind::Up,
+        },
     ];
 
     #[tauri::command]
