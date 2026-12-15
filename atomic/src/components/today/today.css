@@ -556,12 +556,13 @@
 }
 
 /* Chú thích dưới đồng hồ: "Tuần này nghiêng về ● danh mục · #tag".
-   contain: inline-size → không làm cột đồng hồ rộng ra, dài hơn đồng hồ thì xuống
-   dòng. Luôn giữ chỗ một dòng (kể cả khi trống) để đồng hồ không nhích. */
+   Luôn 2 dòng: câu dẫn | danh mục · tag. contain: inline-size → không làm cột đồng
+   hồ rộng ra. Chỗ trống (chưa có số liệu) cũng giữ đủ 2 dòng để đồng hồ — căn giữa
+   theo chiều dọc — không nhích khi dữ liệu nạp xong. */
 .today-clock-lean {
   align-self: stretch;
   contain: inline-size;
-  min-height: 1.4em;
+  min-height: 2.8em;
   font-family: var(--td-serif);
   font-style: italic;
   font-size: 0.95rem;
@@ -594,15 +595,15 @@ button.today-clock-lean:focus-visible {
   animation: today-lean-in 0.5s ease both;
 }
 
-/* "Tuần này nghiêng về" không bao giờ bị tách. */
+/* "Tuần này nghiêng về" là dòng 1, không bao giờ bị tách. */
 .today-clock-lean-lead {
+  display: block;
   white-space: nowrap;
 }
 
-/* Cụm tên + giờ là một khối: không vừa một dòng với câu dẫn thì cả cụm xuống
-   dòng 2 (khối tự co theo bề ngang cột đồng hồ, quá dài thì ngắt sau "·"). */
+/* Cụm tên + giờ luôn ở dòng 2 (quá dài so với cột đồng hồ thì ngắt sau "·"). */
 .today-clock-lean-items {
-  display: inline-block;
+  display: block;
 }
 
 .today-clock-lean-item {

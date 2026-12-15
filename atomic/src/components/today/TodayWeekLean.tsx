@@ -98,12 +98,12 @@ export default function TodayWeekLean({ today }: { today: string }) {
     t,
   ]);
 
-  // Luôn giữ chỗ một dòng để đồng hồ không nhích lên khi dữ liệu nạp xong.
+  // Luôn giữ chỗ 2 dòng để đồng hồ không nhích lên khi dữ liệu nạp xong.
   if (!lean) return <div className="today-clock-lean" aria-hidden="true" />;
 
   const { cat, tag } = lean;
-  // Chỉ ngắt dòng được ở 2 chỗ: sau "…nghiêng về" (cả cụm tên + giờ xuống dòng 2) và,
-  // nếu vẫn quá dài, sau dấu "·" — dấu chấm dính vào mục trước, không mở đầu dòng mới.
+  // Luôn 2 dòng: "…nghiêng về" ở dòng 1, cụm tên + giờ ở dòng 2. Dòng 2 quá dài thì
+  // chỉ ngắt sau dấu "·" — dấu chấm dính vào mục trước, không mở đầu dòng mới.
   return (
     <button type="button" className="today-clock-lean" onClick={openHeatmapWeekTop} title={t.today.weekLeanOpen}>
       {/* key đổi khi top đổi → mờ dần hiện lại */}
