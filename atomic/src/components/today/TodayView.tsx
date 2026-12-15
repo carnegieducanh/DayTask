@@ -7,7 +7,6 @@ import { vi as viLocale } from "date-fns/locale";
 import { useAppStore } from "../../store/appStore";
 import { useT } from "../../i18n";
 import { isTauri } from "../../store/mockDb";
-import AddTaskModal from "./AddTaskModal";
 import MiniHeatmap from "./MiniHeatmap";
 import MiniCalendar from "./MiniCalendar";
 import DailyGreeting from "./DailyGreeting";
@@ -38,9 +37,9 @@ export default function TodayView() {
     setReminderPopup,
     taskTimeEntries,
     categoryColors,
+    openCalendarDay,
   } = useAppStore();
 
-  const [showModal, setShowModal] = useState(false);
   const [streak, setStreak] = useState(0);
   const demoPopupShown = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -103,10 +102,6 @@ export default function TodayView() {
     language === "vi" ? { locale: viLocale } : undefined,
   );
 
-  function openAdd() {
-    setShowModal(true);
-  }
-
   return (
     <>
       <div className="today-wrap" ref={scrollRef}>
@@ -155,7 +150,7 @@ export default function TodayView() {
               isToday={selectedDate === todayStr}
               tasks={scheduledTasks}
               entries={taskTimeEntries}
-              onAdd={openAdd}
+              onOpenCalendar={() => openCalendarDay(selectedDate)}
             />
             <div className="today-agenda-divider today-agenda-divider-1" aria-hidden="true" />
             <div className="today-agenda-cats">
@@ -212,10 +207,6 @@ export default function TodayView() {
           <TodayWeekStrip />
         </div>
       </div>
-
-      {showModal && (
-        <AddTaskModal onClose={() => setShowModal(false)} />
-      )}
     </>
   );
 }

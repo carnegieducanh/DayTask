@@ -460,7 +460,7 @@
   border-bottom: 1px solid var(--td-rule);
 }
 
-/* line-height = chiều cao nút thêm, để đường kẻ dưới 3 đầu cột thẳng hàng */
+/* line-height = chiều cao nút Lịch, để đường kẻ dưới 3 đầu cột thẳng hàng */
 .today-col-title {
   min-width: 0;
   overflow: hidden;
@@ -478,25 +478,39 @@
   color: var(--td-seal);
 }
 
-/* Thêm task — hành động chính của tab nên dùng màu nhấn của app */
-.today-add-btn {
+/* Sang tab Lịch (view Ngày của ngày đang xem) — thêm task giờ làm ở Lịch.
+   Cao 1.5rem như dòng tiêu đề cột để đường kẻ dưới đầu cột thẳng hàng. */
+.today-cal-link {
   flex-shrink: 0;
-  width: 1.5rem;
   height: 1.5rem;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid var(--primary);
-  border-radius: 50%;
-  background: var(--primary);
-  color: var(--on-primary-ink);
+  gap: 0.3rem;
+  padding: 0 0.45rem 0 0.55rem;
+  border: 1px solid var(--td-rule);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--td-ink-2);
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   cursor: pointer;
-  transition: opacity 0.15s;
+  transition: color 0.15s, border-color 0.15s;
 }
 
-.today-add-btn:hover {
-  opacity: 0.86;
+.today-cal-link svg:last-child {
+  transition: transform 0.15s;
+}
+
+.today-cal-link:hover {
+  border-color: var(--td-seal);
+  color: var(--td-seal);
+}
+
+.today-cal-link:hover svg:last-child {
+  transform: translateX(2px);
 }
 
 /* ── Đồng hồ ──
@@ -989,6 +1003,48 @@ button.today-clock-lean:focus-visible {
 
 .today-agenda-block:hover .tws-block-drawer {
   width: 40px;
+}
+
+/* Đầu mục "Chưa hoàn thành" / "Đã hoàn thành" trong danh sách Hôm nay:
+   eyebrow nhỏ + số đếm + đường kẻ mảnh kéo hết dòng. Cùng cha với các block
+   (xem TodayAgenda) nên trượt theo khi tích. */
+.today-agenda-sec {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--td-ink-2);
+  user-select: none;
+}
+
+.today-agenda-sec::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--td-rule-soft);
+}
+
+.today-agenda-sec-count {
+  font-family: var(--td-serif);
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--td-seal);
+}
+
+.today-agenda-sec.is-done,
+.today-agenda-sec.is-done .today-agenda-sec-count {
+  color: var(--td-muted);
+}
+
+/* Khoảng thở giữa mục trên và đầu mục dưới */
+.today-agenda-sec:not(:first-child) {
+  margin-top: 0.625rem;
 }
 
 /* ── Hàng số liệu (thay 3 thẻ thống kê): không thẻ, kẻ dọc giữa các ô ── */

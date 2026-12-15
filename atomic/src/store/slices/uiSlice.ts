@@ -26,11 +26,16 @@ export interface UiSlice {
   birthDate: string | null; // 'YYYY-MM-DD' — tab Tầm nhìn dùng để tính tuổi
   /** Đích cuộn một lần khi HeatmapView mount (HeatmapView tự xóa sau khi cuộn). */
   heatmapScrollTarget: 'weekTop' | null;
+  /** Ngày 'YYYY-MM-DD' CalendarView mở ở view Ngày khi mount (CalendarView tự xóa). */
+  calendarOpenDate: string | null;
 
   setActiveTab: (tab: Tab) => void;
   /** Mở tab Heatmap và cuộn tới top danh mục/tag của tuần hiện tại. */
   openHeatmapWeekTop: () => void;
   setHeatmapScrollTarget: (target: 'weekTop' | null) => void;
+  /** Mở tab Lịch ở view Ngày của `date`. */
+  openCalendarDay: (date: string) => void;
+  setCalendarOpenDate: (date: string | null) => void;
   toggleTheme: () => void;
   setUiScale: (scale: number) => void;
   setLanguage: (lang: Language) => void;
@@ -71,8 +76,12 @@ export const createUiSlice: StateCreator<AppState, [], [], UiSlice> = (set, get)
   savedAccentColors: JSON.parse(localStorage.getItem('savedAccentColors') ?? '[]'),
   birthDate: localStorage.getItem('birthDate') || null,
   heatmapScrollTarget: null,
+  calendarOpenDate: null,
 
   setActiveTab: (tab) => set({ activeTab: tab }),
+
+  openCalendarDay: (date) => set({ calendarOpenDate: date, activeTab: 'calendar' }),
+  setCalendarOpenDate: (date) => set({ calendarOpenDate: date }),
 
   openHeatmapWeekTop: () => {
     // Mục Tuần của Heatmap chỉ hiện ở năm hiện tại.

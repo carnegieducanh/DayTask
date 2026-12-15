@@ -147,7 +147,11 @@ export default function CalendarView() {
   );
 
   const [view, setView] = useState<CalViewType>("day");
-  const [currentDate, setCurrentDate] = useState(new Date());
+  // Mở từ nút "Lịch" ở Today → view Ngày của ngày đang xem bên đó; còn lại là hôm nay.
+  const [currentDate, setCurrentDate] = useState(() => {
+    const openDate = useAppStore.getState().calendarOpenDate;
+    return openDate ? new Date(openDate + "T00:00:00") : new Date();
+  });
   const [loadedYear, setLoadedYear] = useState<number | null>(null);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [highlightDate, setHighlightDate] = useState<string | null>(null);
@@ -163,6 +167,7 @@ export default function CalendarView() {
 
   // On mount: if day view and store's selectedDate differs from currentDate, reload tasks
   useEffect(() => {
+    if (useAppStore.getState().calendarOpenDate) useAppStore.getState().setCalendarOpenDate(null);
     if (view === "day") {
       const dateStr = format(currentDate, "yyyy-MM-dd");
       if (dateStr !== selectedDate) {
