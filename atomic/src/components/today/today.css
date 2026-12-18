@@ -114,6 +114,113 @@
   color: var(--text-secondary);
 }
 
+/* ── AddTaskModal: 2 cột "việc gì" | "khi nào" ──
+   Bản 1 cột 440px dài tới ~1000px khi bật lặp đủ 7 thứ (cửa sổ mặc định cao 720px → phải cuộn
+   ~360px). Trái: tên, mô tả, danh mục/tag, mục tiêu năm; phải: ngày, giờ, lặp lại. Tiêu đề và
+   nút Hủy/Lưu đứng yên, chỉ phần thân cuộn khi cửa sổ quá thấp. Cột phải rộng hơn để hàng
+   Bắt đầu | Kết thúc | "Không đặt giờ" không cắt chữ giờ. */
+.modal.task-modal {
+  width: min(880px, calc(100vw - 48px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.task-modal .modal-title {
+  flex-shrink: 0;
+}
+
+.task-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.task-form-body {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  column-gap: 24px;
+  min-height: 0;
+  overflow-y: auto;
+  /* thanh cuộn nằm sát mép modal thay vì đè lên cột phải */
+  margin: 0 -24px;
+  padding: 0 24px;
+}
+
+.task-form-when {
+  padding-left: 24px;
+  border-left: 0.5px solid var(--border-1);
+}
+
+.task-form-col > :last-child {
+  margin-bottom: 0;
+}
+
+.task-modal .form-actions {
+  flex-shrink: 0;
+  margin-top: 0;
+  padding-top: 20px;
+}
+
+@media (max-width: 760px) {
+  .modal.task-modal {
+    width: min(440px, calc(100vw - 24px));
+  }
+
+  .task-form-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .task-form-when {
+    margin-top: 14px;
+    padding-left: 0;
+    border-left: none;
+  }
+}
+
+/* Hàng giờ của AddTaskModal: Bắt đầu | Kết thúc | nút "Không đặt giờ" (đưa ra ngoài danh sách
+   giờ để khỏi phải cuộn lên đầu list). Nút cùng cỡ chữ/padding/viền với ô giờ → cao bằng nhau. */
+.form-row.time-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.time-row .time-dropdown-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.time-clear-btn {
+  margin-bottom: 14px; /* = margin-bottom của .form-group bọc 2 ô giờ */
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 11px;
+  border: 0.5px solid var(--border-2);
+  border-radius: var(--radius-md);
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: 1rem;
+  font-family: var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.1s, color 0.1s, background 0.1s;
+}
+
+.time-clear-btn:hover {
+  border-color: var(--primary);
+  color: var(--text-primary);
+}
+
+.time-clear-btn.on {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--bg-secondary);
+}
+
 .schedule-time-hint {
   margin: -6px 0 14px;
   font-size: 0.8rem;

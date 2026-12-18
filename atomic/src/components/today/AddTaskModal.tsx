@@ -38,9 +38,25 @@ const toMinutes = (hhmm: string) => {
 const fromMinutes = (total: number) =>
   `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 
+// Chiều cao (xấp xỉ) panel thả xuống: list giờ max-height 196px + padding + viền;
+// panel tag = ô tìm + list 180px + chân "Tạo thẻ mới"
+const TIME_PANEL_HEIGHT = 210;
+const TAG_PANEL_HEIGHT = 280;
+
+// Panel thả xuống mở lên trên khi phía dưới không đủ chỗ mà phía trên rộng hơn — ô giờ lặp
+// theo thứ nằm sát đáy modal, mở xuống thì list bị mép cửa sổ cắt mất.
+function dropdownVerticalStyle(rect: DOMRect, panelHeight: number): React.CSSProperties {
+  const spaceBelow = window.innerHeight - rect.bottom - 8;
+  const spaceAbove = rect.top - 8;
+  return spaceBelow < panelHeight && spaceAbove > spaceBelow
+    ? { top: "auto", bottom: window.innerHeight - rect.top + 4 }
+    : { top: rect.bottom + 4 };
+}
+
 function TimeDropdown({
   label,
   compact,
+  noTimeOutside,
   value,
   open,
   setOpen,
@@ -51,6 +67,9 @@ function TimeDropdown({
   label?: string;
   // Bản gọn không nhãn, dùng cho từng dòng thứ trong lịch lặp
   compact?: boolean;
+  // "Không đặt giờ" là nút riêng bên ngoài (hàng Bắt đầu/Kết thúc) → bỏ khỏi đầu danh sách,
+  // ô trống hiện "--:--" như bản gọn
+  noTimeOutside?: boolean;
   value: string;
   open: boolean;
   setOpen: (v: boolean) => void;
@@ -104,7 +123,7 @@ function TimeDropdown({
       const rect = triggerRef.current.getBoundingClientRect();
       setPanelStyle({
         position: "fixed",
-        top: rect.bottom + 4,
+        ...dropdownVerticalStyle(rect, TIME_PANEL_HEIGHT),
         left: rect.left,
         // Ô gọn hẹp hơn chữ "Không đặt giờ" → panel không co theo
         width: Math.max(rect.width, 150),
@@ -151,7 +170,7 @@ function TimeDropdown({
             <IconClockOff size={14} className="time-dropdown-icon muted" />
           )}
           <span className={`time-dropdown-value${!value ? " placeholder" : ""}`}>
-            {value || (compact ? "--:--" : t.taskModal.noTime)}
+            {value || (compact || noTimeOutside ? "--:--" : t.taskModal.noTime)}
           </span>
           <IconChevronDown size={13} className="cat-dropdown-chevron" />
         </button>
@@ -180,19 +199,23 @@ function TimeDropdown({
           createPortal(
             <div className="time-dropdown-panel" style={panelStyle} onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}>
               <div className="time-dropdown-list" ref={listRef}>
-                <button
-                  type="button"
-                  className={`time-option${!value ? " selected" : ""}`}
-                  onClick={() => {
-                    customInputLatest.current = "";
-                    onChange("");
-                    setOpen(false);
-                  }}
-                >
-                  <IconClockOff size={13} className="time-option-icon" />
-                  {t.taskModal.noTime}
-                </button>
-                <div className="time-option-divider" />
+                {!noTimeOutside && (
+                  <>
+                    <button
+                      type="button"
+                      className={`time-option${!value ? " selected" : ""}`}
+                      onClick={() => {
+                        customInputLatest.current = "";
+                        onChange("");
+                        setOpen(false);
+                      }}
+                    >
+                      <IconClockOff size={13} className="time-option-icon" />
+                      {t.taskModal.noTime}
+                    </button>
+                    <div className="time-option-divider" />
+                  </>
+                )}
                 {TIME_OPTIONS.map((time) => (
                   <button
                     key={time}
@@ -536,6 +559,19 @@ export default function AddTaskModal({ editTask, onClose, initialStartTime, init
     );
   }
 
+  // Nút "Không đặt giờ" cạnh 2 ô giờ: xóa cả Bắt đầu lẫn Kết thúc trong 1 lần bấm.
+  // Giờ kết thúc lại thành "tự điền" → chọn lại giờ bắt đầu thì kết thúc tự theo +30 phút.
+  function clearTimes() {
+    setStartOpen(false);
+    setEndOpen(false);
+    setTimeError("");
+    if (!startTime && !endTime) return;
+    followMainTime(startTime, endTime, "", "");
+    setStartTime("");
+    setEndTime("");
+    endAutoRef.current = true;
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim()) return;
@@ -588,7 +624,7 @@ export default function AddTaskModal({ editTask, onClose, initialStartTime, init
       const rect = tagTriggerRef.current.getBoundingClientRect();
       setTagPanelStyle({
         position: "fixed",
-        top: rect.bottom + 4,
+        ...dropdownVerticalStyle(rect, TAG_PANEL_HEIGHT),
         left: rect.left,
         width: Math.max(rect.width, 200),
         right: "auto",
@@ -625,470 +661,487 @@ export default function AddTaskModal({ editTask, onClose, initialStartTime, init
 
   return createPortal(
     <div className="modal-overlay" {...overlayHandlers}>
-      <div className="modal">
+      <div className="modal task-modal">
         <div className="modal-title">
           {editTask ? t.taskModal.editTitle : schedule ? t.taskModal.scheduleTitle : t.taskModal.addTitle}
         </div>
 
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label className="form-label">{t.taskModal.taskNameLabel}</label>
-            <input
-              className="form-input"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={t.taskModal.taskNamePlaceholder}
-              autoFocus
-              spellCheck={false}
-            />
-          </div>
+        <form onSubmit={handleSubmit} className="task-form">
+          <div className="task-form-body">
+            <div className="task-form-col task-form-what">
+              <div className="form-group">
+                <label className="form-label">{t.taskModal.taskNameLabel}</label>
+                <input
+                  className="form-input"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder={t.taskModal.taskNamePlaceholder}
+                  autoFocus
+                  spellCheck={false}
+                />
+              </div>
 
-          <div className="form-group">
-            <label className="form-label">{t.taskModal.descLabel}</label>
-            <ResizableTextarea
-              className="form-input"
-              value={description}
-              onChange={(e) => setDesc(e.target.value)}
-              placeholder={t.taskModal.descPlaceholder}
-              rows={2}
-              spellCheck={false}
-            />
-          </div>
+              <div className="form-group">
+                <label className="form-label">{t.taskModal.descLabel}</label>
+                <ResizableTextarea
+                  className="form-input"
+                  value={description}
+                  onChange={(e) => setDesc(e.target.value)}
+                  placeholder={t.taskModal.descPlaceholder}
+                  rows={2}
+                  spellCheck={false}
+                />
+              </div>
 
-          <div className="form-row" style={{ marginBottom: 14 }}>
-            {/* Category */}
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="form-label">{t.taskModal.categoryLabel}</label>
-              <div className="cat-dropdown" ref={dropdownRef}>
-                <button
-                  ref={catTriggerRef}
-                  type="button"
-                  className="cat-dropdown-trigger"
-                  onClick={() => {
-                    if (!dropdownOpen && catTriggerRef.current) {
-                      const rect = catTriggerRef.current.getBoundingClientRect();
-                      const spaceBelow = window.innerHeight - rect.bottom - 8;
-                      const spaceAbove = rect.top - 8;
-                      const panelMaxH = 320;
-                      if (spaceBelow >= 150) {
-                        setCatPanelStyle({
-                          position: "fixed",
-                          top: rect.bottom + 4,
-                          left: rect.left,
-                          width: rect.width,
-                          maxHeight: `${Math.min(panelMaxH, spaceBelow)}px`,
-                          right: "auto",
-                        });
-                      } else {
-                        setCatPanelStyle({
-                          position: "fixed",
-                          bottom: window.innerHeight - rect.top + 4,
-                          top: "auto",
-                          left: rect.left,
-                          width: rect.width,
-                          maxHeight: `${Math.min(panelMaxH, spaceAbove)}px`,
-                          right: "auto",
-                        });
-                      }
-                    }
-                    setDropdownOpen((v) => !v);
-                    setColorPickerFor(null);
-                  }}
-                >
-                  <span className="cat-color-dot" style={{ background: effectiveCatColor(category) }} />
-                  <span className="cat-dropdown-label">{CATEGORIES.find((c) => c.value === category)?.label}</span>
-                  <IconChevronDown size={13} className={`cat-dropdown-chevron${dropdownOpen ? " open" : ""}`} />
-                </button>
-                {dropdownOpen &&
-                  createPortal(
-                    <>
-                    <div className="cat-dropdown-panel" style={catPanelStyle} ref={catPanelRef} onMouseDown={(e) => e.stopPropagation()}>
-                      {CATEGORIES.map((cat) => (
-                        <React.Fragment key={cat.value}>
-                          {cat.separator && <div className="cat-dropdown-divider" />}
-                        <div
-                          className={`cat-dropdown-item${category === cat.value ? " selected" : ""}`}
-                        >
-                          <button
-                            type="button"
-                            className="cat-dropdown-item-btn"
-                            onClick={() => {
-                              setCategory(cat.value);
-                              setDropdownOpen(false);
-                              setColorPickerFor(null);
-                            }}
-                          >
-                            <span className="cat-color-dot" style={{ background: effectiveCatColor(cat.value) }} />
-                            <span>{cat.label}</span>
-                          </button>
-                          <button
-                            type="button"
-                            className={`cat-item-dots${colorPickerFor === cat.value ? " active" : ""}`}
-                            onMouseDown={(e) => e.stopPropagation()}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              const isOpening = colorPickerFor !== cat.value;
-                              if (isOpening) {
-                                const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                                setColorPickerPos({
-                                  top: Math.max(8, Math.min(rect.top, window.innerHeight - COLOR_POPUP_HEIGHT - 8)),
-                                  left: rect.right + 8,
-                                });
-                              } else {
-                                setColorPickerPos(null);
-                              }
-                              setColorPickerFor((prev) => (prev === cat.value ? null : cat.value));
-                            }}
-                            title={t.taskModal.changeColor}
-                          >
-                            <IconDotsVertical size={16} />
-                          </button>
+              <div className="form-row" style={{ marginBottom: 14 }}>
+                {/* Category */}
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">{t.taskModal.categoryLabel}</label>
+                  <div className="cat-dropdown" ref={dropdownRef}>
+                    <button
+                      ref={catTriggerRef}
+                      type="button"
+                      className="cat-dropdown-trigger"
+                      onClick={() => {
+                        if (!dropdownOpen && catTriggerRef.current) {
+                          const rect = catTriggerRef.current.getBoundingClientRect();
+                          const spaceBelow = window.innerHeight - rect.bottom - 8;
+                          const spaceAbove = rect.top - 8;
+                          const panelMaxH = 320;
+                          if (spaceBelow >= 150) {
+                            setCatPanelStyle({
+                              position: "fixed",
+                              top: rect.bottom + 4,
+                              left: rect.left,
+                              width: rect.width,
+                              maxHeight: `${Math.min(panelMaxH, spaceBelow)}px`,
+                              right: "auto",
+                            });
+                          } else {
+                            setCatPanelStyle({
+                              position: "fixed",
+                              bottom: window.innerHeight - rect.top + 4,
+                              top: "auto",
+                              left: rect.left,
+                              width: rect.width,
+                              maxHeight: `${Math.min(panelMaxH, spaceAbove)}px`,
+                              right: "auto",
+                            });
+                          }
+                        }
+                        setDropdownOpen((v) => !v);
+                        setColorPickerFor(null);
+                      }}
+                    >
+                      <span className="cat-color-dot" style={{ background: effectiveCatColor(category) }} />
+                      <span className="cat-dropdown-label">{CATEGORIES.find((c) => c.value === category)?.label}</span>
+                      <IconChevronDown size={13} className={`cat-dropdown-chevron${dropdownOpen ? " open" : ""}`} />
+                    </button>
+                    {dropdownOpen &&
+                      createPortal(
+                        <>
+                        <div className="cat-dropdown-panel" style={catPanelStyle} ref={catPanelRef} onMouseDown={(e) => e.stopPropagation()}>
+                          {CATEGORIES.map((cat) => (
+                            <React.Fragment key={cat.value}>
+                              {cat.separator && <div className="cat-dropdown-divider" />}
+                            <div
+                              className={`cat-dropdown-item${category === cat.value ? " selected" : ""}`}
+                            >
+                              <button
+                                type="button"
+                                className="cat-dropdown-item-btn"
+                                onClick={() => {
+                                  setCategory(cat.value);
+                                  setDropdownOpen(false);
+                                  setColorPickerFor(null);
+                                }}
+                              >
+                                <span className="cat-color-dot" style={{ background: effectiveCatColor(cat.value) }} />
+                                <span>{cat.label}</span>
+                              </button>
+                              <button
+                                type="button"
+                                className={`cat-item-dots${colorPickerFor === cat.value ? " active" : ""}`}
+                                onMouseDown={(e) => e.stopPropagation()}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const isOpening = colorPickerFor !== cat.value;
+                                  if (isOpening) {
+                                    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                                    setColorPickerPos({
+                                      top: Math.max(8, Math.min(rect.top, window.innerHeight - COLOR_POPUP_HEIGHT - 8)),
+                                      left: rect.right + 8,
+                                    });
+                                  } else {
+                                    setColorPickerPos(null);
+                                  }
+                                  setColorPickerFor((prev) => (prev === cat.value ? null : cat.value));
+                                }}
+                                title={t.taskModal.changeColor}
+                              >
+                                <IconDotsVertical size={16} />
+                              </button>
+                            </div>
+                            </React.Fragment>
+                          ))}
                         </div>
-                        </React.Fragment>
-                      ))}
+                        {/* Popup màu PHẢI là sibling của panel, không lồng bên trong: .cat-dropdown-panel có
+                            backdrop-filter → tạo containing block cho position:fixed, popup sẽ bị định vị
+                            theo panel và bị overflow của panel cắt mất (không bấm được màu nào). */}
+                        {colorPickerFor && colorPickerPos && (
+                          <div
+                            className="cat-color-popup"
+                            style={{ position: "fixed", top: colorPickerPos.top, left: colorPickerPos.left }}
+                            onMouseDown={(e) => e.stopPropagation()}
+                          >
+                            {COLOR_PALETTE.map((color) => {
+                              const active = effectiveCatColor(colorPickerFor) === color;
+                              return (
+                                <button
+                                  key={color}
+                                  type="button"
+                                  className={`color-swatch${active ? " color-swatch-active" : ""}`}
+                                  style={{ background: color }}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    updateTaskColor(colorPickerFor, color);
+                                  }}
+                                  title={color}
+                                >
+                                  {active && <IconCheck size={10} strokeWidth={3} color="#fff" />}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                        </>,
+                        document.body,
+                      )}
+                  </div>
+                </div>
+
+                {/* Tag dropdown */}
+                <div className="form-group" style={{ marginBottom: 0 }}>
+                  <label className="form-label">
+                    <IconTag size={13} style={{ verticalAlign: "middle", marginRight: 4 }} />
+                    {t.taskModal.tagLabel}
+                  </label>
+                  <div className="tag-dropdown" ref={tagDropRef}>
+                    <button
+                      ref={tagTriggerRef}
+                      type="button"
+                      className={`tag-dropdown-trigger${tagDropdownOpen ? " open" : ""}`}
+                      onClick={handleTagDropdownClick}
+                    >
+                      {selectedTagIds.length === 0 ? (
+                        <>
+                          <IconTag size={13} className="time-dropdown-icon muted" />
+                          <span className="tag-dropdown-label placeholder">{t.taskModal.noTag}</span>
+                        </>
+                      ) : (
+                        <span className="tag-dropdown-label">
+                          {(() => {
+                            const sel = tags.filter((tg) => selectedTagIds.includes(tg.id));
+                            return sel.length === 1 ? sel[0].name : `${sel[0]?.name ?? ""} +${sel.length - 1}`;
+                          })()}
+                        </span>
+                      )}
+                      <IconChevronDown size={13} className={`cat-dropdown-chevron${tagDropdownOpen ? " open" : ""}`} />
+                    </button>
+                    {tagDropdownOpen &&
+                      createPortal(
+                        <div className="tag-dropdown-panel" style={tagPanelStyle} onMouseDown={(e) => e.stopPropagation()}>
+                          {tags.length > 0 && (
+                            <div className="tag-dropdown-search-wrap">
+                              <input
+                                ref={tagSearchInputRef}
+                                className="tag-dropdown-search"
+                                type="text"
+                                placeholder={t.calendar.filterTagSearch}
+                                value={tagSearch}
+                                onChange={(e) => setTagSearch(e.target.value)}
+                                spellCheck={false}
+                                onClick={(e) => e.stopPropagation()}
+                              />
+                            </div>
+                          )}
+                          <div className="tag-dropdown-list" ref={tagListRef}>
+                            {tags.length === 0 && <div className="tag-dropdown-empty">{t.tags.noTags}</div>}
+                            {tags.length > 0 &&
+                              tagSearch &&
+                              !tags.some((tag) => tag.name.toLowerCase().includes(tagSearch.toLowerCase())) && (
+                                <div className="tag-dropdown-empty">{t.tags.noTags}</div>
+                              )}
+                            {tags
+                              .filter((tag) => !tagSearch || tag.name.toLowerCase().includes(tagSearch.toLowerCase()))
+                              .map((tag) => {
+                                const selected = selectedTagIds.includes(tag.id);
+                                return (
+                                  <div key={tag.id} className={`tag-dropdown-item${selected ? " selected" : ""}`}>
+                                    {renamingTagId === tag.id ? (
+                                      <>
+                                        <input
+                                          className="tag-dropdown-rename-input"
+                                          value={renameInput}
+                                          onChange={(e) => setRenameInput(e.target.value)}
+                                          spellCheck={false}
+                                          onKeyDown={(e) => {
+                                            if (e.key === "Enter") {
+                                              if (renameInput.trim()) updateTag(tag.id, renameInput.trim());
+                                              setRenamingTagId(null);
+                                            }
+                                            if (e.key === "Escape") setRenamingTagId(null);
+                                          }}
+                                          onClick={(e) => e.stopPropagation()}
+                                          autoFocus
+                                        />
+                                        <button
+                                          type="button"
+                                          className="tag-dropdown-action-btn"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            if (renameInput.trim()) updateTag(tag.id, renameInput.trim());
+                                            setRenamingTagId(null);
+                                          }}
+                                        >
+                                          <IconCheck size={12} />
+                                        </button>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <button
+                                          type="button"
+                                          className="tag-dropdown-item-select"
+                                          onClick={() => toggleTag(tag.id)}
+                                        >
+                                          <span className="tag-dropdown-check">
+                                            {selected && <IconCheck size={13} strokeWidth={3} />}
+                                          </span>
+                                          <span>{tag.name}</span>
+                                        </button>
+                                        <div className="tag-dropdown-item-actions">
+                                          <button
+                                            type="button"
+                                            className="tag-dropdown-action-btn"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setRenamingTagId(tag.id);
+                                              setRenameInput(tag.name);
+                                            }}
+                                          >
+                                            <IconPencil size={12} />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="tag-dropdown-action-btn tag-dropdown-action-delete"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              softDeleteTag(tag.id);
+                                              setSelectedTagIds((prev) => prev.filter((id) => id !== tag.id));
+                                            }}
+                                          >
+                                            <IconTrash size={12} />
+                                          </button>
+                                        </div>
+                                      </>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                          </div>
+                          <div className="tag-dropdown-footer">
+                            {showNewTagInput ? (
+                              <div className="tag-picker-new-input">
+                                <input
+                                  ref={newTagInputRef}
+                                  className="tag-picker-input"
+                                  value={newTagInput}
+                                  onChange={(e) => setNewTagInput(e.target.value)}
+                                  spellCheck={false}
+                                  onKeyDown={handleNewTagKeyDown}
+                                  placeholder={t.tags.addPlaceholder}
+                                  autoFocus
+                                />
+                                <button type="button" className="tag-picker-confirm" onClick={handleCreateTag}>
+                                  <IconCheck size={12} strokeWidth={3} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="tag-picker-cancel"
+                                  onClick={() => {
+                                    setShowNewTagInput(false);
+                                    setNewTagInput("");
+                                  }}
+                                >
+                                  <IconX size={12} />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                className="tag-dropdown-add-btn"
+                                onClick={() => {
+                                  setShowNewTagInput(true);
+                                  setTimeout(() => newTagInputRef.current?.focus(), 0);
+                                }}
+                              >
+                                {t.tags.createNew}
+                              </button>
+                            )}
+                          </div>
+                        </div>,
+                        document.body,
+                      )}
+                  </div>
+                </div>
+              </div>
+
+              <GoalPicker year={Number(taskDate.slice(0, 4))} value={goalId} onChange={setGoalId} />
+            </div>
+
+            <div className="task-form-col task-form-when">
+              {schedule && (
+                <div className="form-group">
+                  <label className="form-label">{t.taskModal.dayLabel}</label>
+                  <div className="repeat-days" role="radiogroup" aria-label={t.taskModal.dayLabel}>
+                    {schedule.days.map(({ date, disabled }) => {
+                      const d = new Date(date + "T00:00:00");
+                      const on = date === pickedDate;
+                      return (
+                        <button
+                          key={date}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          disabled={disabled}
+                          className={`repeat-day-chip schedule-day-chip${on ? " on" : ""}`}
+                          title={t.taskModal.repeatDowFull[d.getDay()]}
+                          onClick={() => setPickedDate(date)}
+                        >
+                          <span className="schedule-day-dow">{t.taskModal.repeatDowShort[d.getDay()]}</span>
+                          <span className="schedule-day-num">{d.getDate()}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="form-row time-row">
+                <TimeDropdown
+                  label={t.taskModal.startTimeLabel}
+                  noTimeOutside
+                  value={startTime}
+                  open={startOpen}
+                  setOpen={setStartOpen}
+                  onChange={(v) => {
+                    let nextEnd = endTime;
+                    if (endAutoRef.current) nextEnd = getDefaultEndTime(v);
+                    else if (!editTask && endTime === startTime) nextEnd = v;
+                    followMainTime(startTime, endTime, v, nextEnd);
+                    setEndTime(nextEnd);
+                    setStartTime(v);
+                    setTimeError("");
+                  }}
+                  dropRef={startRef}
+                  listRef={startListRef}
+                />
+                <TimeDropdown
+                  label={t.taskModal.endTimeLabel}
+                  noTimeOutside
+                  value={endTime}
+                  open={endOpen}
+                  setOpen={setEndOpen}
+                  onChange={(v) => {
+                    endAutoRef.current = false;
+                    followMainTime(startTime, endTime, startTime, v);
+                    setEndTime(v);
+                    setTimeError("");
+                  }}
+                  dropRef={endRef}
+                  listRef={endListRef}
+                />
+                <button
+                  type="button"
+                  className={`time-clear-btn${!startTime && !endTime ? " on" : ""}`}
+                  aria-pressed={!startTime && !endTime}
+                  onClick={clearTimes}
+                >
+                  <IconClockOff size={14} />
+                  {t.taskModal.noTime}
+                </button>
+              </div>
+              {timeError && <div className="time-error">{timeError}</div>}
+              {schedule && !timeError && <div className="schedule-time-hint">{t.taskModal.scheduleHint}</div>}
+
+              {!schedule && (
+                <div className="form-group">
+                  <div className="repeat-row">
+                    <div>
+                      <div className="form-label" style={{ marginBottom: 2 }}>
+                        {t.taskModal.repeatLabel}
+                      </div>
+                      <div className="repeat-hint">
+                        {isSeriesInstance
+                          ? t.taskModal.repeatSeriesHint
+                          : repeatDaily && repeatSlots.length > 0 && repeatSlots.length < 7
+                            ? t.taskModal.repeatHintDays(repeatSlots.map((s) => t.taskModal.repeatDowShort[s.day]).join(", "))
+                            : t.taskModal.repeatHint}
+                      </div>
                     </div>
-                    {/* Popup màu PHẢI là sibling của panel, không lồng bên trong: .cat-dropdown-panel có
-                        backdrop-filter → tạo containing block cho position:fixed, popup sẽ bị định vị
-                        theo panel và bị overflow của panel cắt mất (không bấm được màu nào). */}
-                    {colorPickerFor && colorPickerPos && (
-                      <div
-                        className="cat-color-popup"
-                        style={{ position: "fixed", top: colorPickerPos.top, left: colorPickerPos.left }}
-                        onMouseDown={(e) => e.stopPropagation()}
-                      >
-                        {COLOR_PALETTE.map((color) => {
-                          const active = effectiveCatColor(colorPickerFor) === color;
+                    <button
+                      type="button"
+                      className={`toggle-switch${repeatDaily ? " on" : ""}`}
+                      onClick={handleToggleRepeat}
+                      aria-pressed={repeatDaily}
+                      style={isSeriesInstance ? { opacity: 0.5, cursor: "default" } : undefined}
+                    />
+                  </div>
+
+                  {repeatDaily && (
+                    <div className="repeat-schedule">
+                      <div className="repeat-days" role="group" aria-label={t.taskModal.repeatDaysLabel}>
+                        {WEEK_DAYS.map((day) => {
+                          const on = repeatSlots.some((s) => s.day === day);
                           return (
                             <button
-                              key={color}
+                              key={day}
                               type="button"
-                              className={`color-swatch${active ? " color-swatch-active" : ""}`}
-                              style={{ background: color }}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                updateTaskColor(colorPickerFor, color);
-                              }}
-                              title={color}
+                              className={`repeat-day-chip${on ? " on" : ""}`}
+                              aria-pressed={on}
+                              title={t.taskModal.repeatDowFull[day]}
+                              onClick={() => toggleRepeatDay(day)}
                             >
-                              {active && <IconCheck size={10} strokeWidth={3} color="#fff" />}
+                              {t.taskModal.repeatDowShort[day]}
                             </button>
                           );
                         })}
                       </div>
-                    )}
-                    </>,
-                    document.body,
-                  )}
-              </div>
-            </div>
 
-            {/* Tag dropdown */}
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label className="form-label">
-                <IconTag size={13} style={{ verticalAlign: "middle", marginRight: 4 }} />
-                {t.taskModal.tagLabel}
-              </label>
-              <div className="tag-dropdown" ref={tagDropRef}>
-                <button
-                  ref={tagTriggerRef}
-                  type="button"
-                  className={`tag-dropdown-trigger${tagDropdownOpen ? " open" : ""}`}
-                  onClick={handleTagDropdownClick}
-                >
-                  {selectedTagIds.length === 0 ? (
-                    <>
-                      <IconTag size={13} className="time-dropdown-icon muted" />
-                      <span className="tag-dropdown-label placeholder">{t.taskModal.noTag}</span>
-                    </>
-                  ) : (
-                    <span className="tag-dropdown-label">
-                      {(() => {
-                        const sel = tags.filter((tg) => selectedTagIds.includes(tg.id));
-                        return sel.length === 1 ? sel[0].name : `${sel[0]?.name ?? ""} +${sel.length - 1}`;
-                      })()}
-                    </span>
-                  )}
-                  <IconChevronDown size={13} className={`cat-dropdown-chevron${tagDropdownOpen ? " open" : ""}`} />
-                </button>
-                {tagDropdownOpen &&
-                  createPortal(
-                    <div className="tag-dropdown-panel" style={tagPanelStyle} onMouseDown={(e) => e.stopPropagation()}>
-                      {tags.length > 0 && (
-                        <div className="tag-dropdown-search-wrap">
-                          <input
-                            ref={tagSearchInputRef}
-                            className="tag-dropdown-search"
-                            type="text"
-                            placeholder={t.calendar.filterTagSearch}
-                            value={tagSearch}
-                            onChange={(e) => setTagSearch(e.target.value)}
-                            spellCheck={false}
-                            onClick={(e) => e.stopPropagation()}
-                          />
+                      {repeatSlots.length > 0 && (
+                        <div className="repeat-slots">
+                          {repeatSlots.map((slot) => (
+                            <div key={slot.day} className="repeat-slot">
+                              <span className="repeat-slot-day">{t.taskModal.repeatDowFull[slot.day]}</span>
+                              <SlotTimeField value={slot.start ?? ""} onChange={(v) => updateSlotTime(slot.day, "start", v)} />
+                              <span className="repeat-slot-sep">–</span>
+                              <SlotTimeField value={slot.end ?? ""} onChange={(v) => updateSlotTime(slot.day, "end", v)} />
+                            </div>
+                          ))}
                         </div>
                       )}
-                      <div className="tag-dropdown-list" ref={tagListRef}>
-                        {tags.length === 0 && <div className="tag-dropdown-empty">{t.tags.noTags}</div>}
-                        {tags.length > 0 &&
-                          tagSearch &&
-                          !tags.some((tag) => tag.name.toLowerCase().includes(tagSearch.toLowerCase())) && (
-                            <div className="tag-dropdown-empty">{t.tags.noTags}</div>
-                          )}
-                        {tags
-                          .filter((tag) => !tagSearch || tag.name.toLowerCase().includes(tagSearch.toLowerCase()))
-                          .map((tag) => {
-                            const selected = selectedTagIds.includes(tag.id);
-                            return (
-                              <div key={tag.id} className={`tag-dropdown-item${selected ? " selected" : ""}`}>
-                                {renamingTagId === tag.id ? (
-                                  <>
-                                    <input
-                                      className="tag-dropdown-rename-input"
-                                      value={renameInput}
-                                      onChange={(e) => setRenameInput(e.target.value)}
-                                      spellCheck={false}
-                                      onKeyDown={(e) => {
-                                        if (e.key === "Enter") {
-                                          if (renameInput.trim()) updateTag(tag.id, renameInput.trim());
-                                          setRenamingTagId(null);
-                                        }
-                                        if (e.key === "Escape") setRenamingTagId(null);
-                                      }}
-                                      onClick={(e) => e.stopPropagation()}
-                                      autoFocus
-                                    />
-                                    <button
-                                      type="button"
-                                      className="tag-dropdown-action-btn"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        if (renameInput.trim()) updateTag(tag.id, renameInput.trim());
-                                        setRenamingTagId(null);
-                                      }}
-                                    >
-                                      <IconCheck size={12} />
-                                    </button>
-                                  </>
-                                ) : (
-                                  <>
-                                    <button
-                                      type="button"
-                                      className="tag-dropdown-item-select"
-                                      onClick={() => toggleTag(tag.id)}
-                                    >
-                                      <span className="tag-dropdown-check">
-                                        {selected && <IconCheck size={13} strokeWidth={3} />}
-                                      </span>
-                                      <span>{tag.name}</span>
-                                    </button>
-                                    <div className="tag-dropdown-item-actions">
-                                      <button
-                                        type="button"
-                                        className="tag-dropdown-action-btn"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setRenamingTagId(tag.id);
-                                          setRenameInput(tag.name);
-                                        }}
-                                      >
-                                        <IconPencil size={12} />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="tag-dropdown-action-btn tag-dropdown-action-delete"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          softDeleteTag(tag.id);
-                                          setSelectedTagIds((prev) => prev.filter((id) => id !== tag.id));
-                                        }}
-                                      >
-                                        <IconTrash size={12} />
-                                      </button>
-                                    </div>
-                                  </>
-                                )}
-                              </div>
-                            );
-                          })}
+
+                      {scheduleError && <div className="time-error repeat-schedule-error">{scheduleError}</div>}
+                      <div className="repeat-note">
+                        {repeatSlots.length === 0 ? t.taskModal.repeatEveryDayNote : t.taskModal.repeatNoTimeNote}
+                        {isExistingSeries && ` · ${t.taskModal.repeatApplyNote}`}
                       </div>
-                      <div className="tag-dropdown-footer">
-                        {showNewTagInput ? (
-                          <div className="tag-picker-new-input">
-                            <input
-                              ref={newTagInputRef}
-                              className="tag-picker-input"
-                              value={newTagInput}
-                              onChange={(e) => setNewTagInput(e.target.value)}
-                              spellCheck={false}
-                              onKeyDown={handleNewTagKeyDown}
-                              placeholder={t.tags.addPlaceholder}
-                              autoFocus
-                            />
-                            <button type="button" className="tag-picker-confirm" onClick={handleCreateTag}>
-                              <IconCheck size={12} strokeWidth={3} />
-                            </button>
-                            <button
-                              type="button"
-                              className="tag-picker-cancel"
-                              onClick={() => {
-                                setShowNewTagInput(false);
-                                setNewTagInput("");
-                              }}
-                            >
-                              <IconX size={12} />
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            className="tag-dropdown-add-btn"
-                            onClick={() => {
-                              setShowNewTagInput(true);
-                              setTimeout(() => newTagInputRef.current?.focus(), 0);
-                            }}
-                          >
-                            {t.tags.createNew}
-                          </button>
-                        )}
-                      </div>
-                    </div>,
-                    document.body,
+                    </div>
                   )}
-              </div>
+                </div>
+              )}
             </div>
           </div>
-
-          <GoalPicker year={Number(taskDate.slice(0, 4))} value={goalId} onChange={setGoalId} />
-
-          {schedule && (
-            <div className="form-group">
-              <label className="form-label">{t.taskModal.dayLabel}</label>
-              <div className="repeat-days" role="radiogroup" aria-label={t.taskModal.dayLabel}>
-                {schedule.days.map(({ date, disabled }) => {
-                  const d = new Date(date + "T00:00:00");
-                  const on = date === pickedDate;
-                  return (
-                    <button
-                      key={date}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      disabled={disabled}
-                      className={`repeat-day-chip schedule-day-chip${on ? " on" : ""}`}
-                      title={t.taskModal.repeatDowFull[d.getDay()]}
-                      onClick={() => setPickedDate(date)}
-                    >
-                      <span className="schedule-day-dow">{t.taskModal.repeatDowShort[d.getDay()]}</span>
-                      <span className="schedule-day-num">{d.getDate()}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          <div className="form-row">
-            <TimeDropdown
-              label={t.taskModal.startTimeLabel}
-              value={startTime}
-              open={startOpen}
-              setOpen={setStartOpen}
-              onChange={(v) => {
-                let nextEnd = endTime;
-                if (endAutoRef.current) nextEnd = getDefaultEndTime(v);
-                else if (!editTask && endTime === startTime) nextEnd = v;
-                followMainTime(startTime, endTime, v, nextEnd);
-                setEndTime(nextEnd);
-                setStartTime(v);
-                setTimeError("");
-              }}
-              dropRef={startRef}
-              listRef={startListRef}
-            />
-            <TimeDropdown
-              label={t.taskModal.endTimeLabel}
-              value={endTime}
-              open={endOpen}
-              setOpen={setEndOpen}
-              onChange={(v) => {
-                endAutoRef.current = false;
-                followMainTime(startTime, endTime, startTime, v);
-                setEndTime(v);
-                setTimeError("");
-              }}
-              dropRef={endRef}
-              listRef={endListRef}
-            />
-          </div>
-          {timeError && <div className="time-error">{timeError}</div>}
-          {schedule && !timeError && <div className="schedule-time-hint">{t.taskModal.scheduleHint}</div>}
-
-          {!schedule && (
-          <div className="form-group">
-            <div className="repeat-row">
-              <div>
-                <div className="form-label" style={{ marginBottom: 2 }}>
-                  {t.taskModal.repeatLabel}
-                </div>
-                <div className="repeat-hint">
-                  {isSeriesInstance
-                    ? t.taskModal.repeatSeriesHint
-                    : repeatDaily && repeatSlots.length > 0 && repeatSlots.length < 7
-                      ? t.taskModal.repeatHintDays(repeatSlots.map((s) => t.taskModal.repeatDowShort[s.day]).join(", "))
-                      : t.taskModal.repeatHint}
-                </div>
-              </div>
-              <button
-                type="button"
-                className={`toggle-switch${repeatDaily ? " on" : ""}`}
-                onClick={handleToggleRepeat}
-                aria-pressed={repeatDaily}
-                style={isSeriesInstance ? { opacity: 0.5, cursor: "default" } : undefined}
-              />
-            </div>
-
-            {repeatDaily && (
-              <div className="repeat-schedule">
-                <div className="repeat-days" role="group" aria-label={t.taskModal.repeatDaysLabel}>
-                  {WEEK_DAYS.map((day) => {
-                    const on = repeatSlots.some((s) => s.day === day);
-                    return (
-                      <button
-                        key={day}
-                        type="button"
-                        className={`repeat-day-chip${on ? " on" : ""}`}
-                        aria-pressed={on}
-                        title={t.taskModal.repeatDowFull[day]}
-                        onClick={() => toggleRepeatDay(day)}
-                      >
-                        {t.taskModal.repeatDowShort[day]}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {repeatSlots.length > 0 && (
-                  <div className="repeat-slots">
-                    {repeatSlots.map((slot) => (
-                      <div key={slot.day} className="repeat-slot">
-                        <span className="repeat-slot-day">{t.taskModal.repeatDowFull[slot.day]}</span>
-                        <SlotTimeField value={slot.start ?? ""} onChange={(v) => updateSlotTime(slot.day, "start", v)} />
-                        <span className="repeat-slot-sep">–</span>
-                        <SlotTimeField value={slot.end ?? ""} onChange={(v) => updateSlotTime(slot.day, "end", v)} />
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {scheduleError && <div className="time-error repeat-schedule-error">{scheduleError}</div>}
-                <div className="repeat-note">
-                  {repeatSlots.length === 0 ? t.taskModal.repeatEveryDayNote : t.taskModal.repeatNoTimeNote}
-                  {isExistingSeries && ` · ${t.taskModal.repeatApplyNote}`}
-                </div>
-              </div>
-            )}
-          </div>
-          )}
 
           <div className="form-actions">
             <button type="button" className="btn btn-ghost" onClick={onClose}>
