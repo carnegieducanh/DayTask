@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { IconCheck } from "@tabler/icons-react";
 import { differenceInCalendarDays, format, getQuarter } from "date-fns";
 import { useAppStore } from "../../store/appStore";
 import { useT } from "../../i18n";
@@ -40,8 +39,9 @@ export default function GoalCardBody({ goal, actions }: Props) {
         <div className="goal-title">{goal.title}</div>
         {actions}
         {goal.status === "done" && (
-          <span className="goal-seal" title={t.kanban.completed} aria-label={t.kanban.completed}>
-            <IconCheck size={12} stroke={2.2} />
+          // Emoji thật theo yêu cầu user (2026-12-18) — ngoại lệ của quy tắc "không emoji"
+          <span className="goal-seal" role="img" title={t.kanban.completed} aria-label={t.kanban.completed}>
+            🎉
           </span>
         )}
       </div>

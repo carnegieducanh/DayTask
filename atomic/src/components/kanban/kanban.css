@@ -454,10 +454,10 @@
   justify-content: center;
   box-sizing: border-box;
   margin-top: 1px;
-  border: 1px solid #a8322a;
-  border-radius: 50%;
-  color: #a8322a;
-  font-size: 0.75rem;
+  /* Emoji 🎉 màu thật — bỏ vòng son của con dấu cũ để không chọi màu với emoji */
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  font-size: 1.05rem;
+  line-height: 1;
 }
 
 /* Delete button hidden until hover */
