@@ -24,6 +24,7 @@ import {
 import { useAppStore } from './store/appStore';
 import Sidebar from './components/Sidebar';
 import TodayView from './components/today/TodayView';
+import FocusView from './components/focus/FocusView';
 import KanbanView from './components/kanban/KanbanView';
 import GoalCardOverlay from './components/kanban/GoalCardOverlay';
 import HeatmapView from './components/heatmap/HeatmapView';
@@ -354,6 +355,7 @@ function App() {
         <Sidebar />
         <div className="main-wrap" style={{ position: 'relative' }}>
           {activeTab === 'today' && <TodayView />}
+          {activeTab === 'focus' && <FocusView />}
           {activeTab === 'kanban' && <KanbanView liveGoals={liveGoals} />}
           {activeTab === 'vision' && <VisionView />}
           {activeTab === 'heatmap' && <HeatmapView />}

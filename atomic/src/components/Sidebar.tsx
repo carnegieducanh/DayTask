@@ -187,12 +187,13 @@ export default function Sidebar() {
 
   return (
     <nav className="sidebar">
-      {/* Logo */}
+      {/* Logo → chế độ tập trung: chỉ danh sách Hôm nay (FocusView) */}
       <div
         className="sidebar-header"
+        title={t.nav.focusTip}
         onClick={() => {
           setSelectedDate(format(new Date(), 'yyyy-MM-dd'));
-          setActiveTab('today');
+          setActiveTab('focus');
         }}
       >
         <div className="app-logo">

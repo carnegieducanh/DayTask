@@ -14,6 +14,7 @@ export const vi = {
     nextYear: "Năm sau",
     darkMode: "Chế độ tối",
     lightMode: "Chế độ sáng",
+    focusTip: "Chỉ xem danh sách Hôm nay",
   },
   cat: {
     work: "Sự nghiệp",

@@ -14,6 +14,7 @@ import { WeeklyChecklist } from "./WeeklyChecklist";
 import TodayClockHero from "./TodayClockHero";
 import TodayWeekStrip from "./TodayWeekStrip";
 import TodayAgenda from "./TodayAgenda";
+import { agendaTasks } from "./agendaTasks";
 import VocabWidget from "./VocabWidget";
 import { TodayHeroQuote } from "./TodayHeroQuote";
 import DayStatsSection from "../calendar/DayStatsSection";
@@ -80,14 +81,7 @@ export default function TodayView() {
   const dayDoneMins = calcDayDoneMins(habitTasks, taskTimeEntries, selectedDate);
   const dayTotalMins = calcWeekTotalMins(habitTasks, taskTimeEntries, selectedDate, selectedDate);
 
-  const scheduledTasks = tasks
-    .filter((task) => taskTimeEntries.some((e) => e.task_id === task.id))
-    .sort((a, b) => {
-      if (a.is_done !== b.is_done) return a.is_done ? 1 : -1;
-      const ea = taskTimeEntries.find((e) => e.task_id === a.id);
-      const eb = taskTimeEntries.find((e) => e.task_id === b.id);
-      return (ea?.start_time ?? "").localeCompare(eb?.start_time ?? "");
-    });
+  const scheduledTasks = agendaTasks(tasks, taskTimeEntries);
 
   const todayStr = format(new Date(), "yyyy-MM-dd");
   const selectedDay = new Date(selectedDate + "T00:00:00");

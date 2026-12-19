@@ -176,7 +176,7 @@ export interface Tag {
   created_at: string;
 }
 
-export type Tab = 'today' | 'kanban' | 'vision' | 'heatmap' | 'calendar' | 'journal' | 'quotes' | 'books' | 'projects';
+export type Tab = 'today' | 'focus' | 'kanban' | 'vision' | 'heatmap' | 'calendar' | 'journal' | 'quotes' | 'books' | 'projects';
 
 // ── Vision (Tầm nhìn) ──
 export type AimKind = 'score' | 'level' | 'amount' | 'checklist';

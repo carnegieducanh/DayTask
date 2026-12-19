@@ -1,0 +1,53 @@
+/* ── Chế độ tập trung ──
+   Chỉ khối "Hôm nay" (TodayAgenda) trong một cột hẹp giữa trang, đặt thẳng
+   trên nền trang — không dùng tờ giấy .today-glass như ở Today (không nền,
+   viền, bóng; user chọn 2026-12-19 cho gọn). Token --td-*, nền trang và block
+   task lấy từ today.css (.today-wrap). Cả trang cuộn (.today-wrap có sẵn
+   overflow-y: auto, FocusView gắn useSmoothScroll), danh sách không tự cuộn
+   như ở Today — bản cuộn trong danh sách user báo bị giật (2026-12-19). */
+/* Khung cuộn không có padding trên: Chrome tính `top` của phần tử sticky từ
+   mép trong padding của khung cuộn, nên padding ở đây để lại một dải phía trên
+   hàng HÔM NAY đã dính mà task trôi lên vẫn lộ ra. Khoảng trên đặt ở cột
+   (.focus-sheet): 1.5rem + 1rem padding-top của đầu cột = 2.5rem như cũ. */
+.today-wrap.focus-wrap {
+  padding: 0 1.5rem 2.5rem;
+}
+
+.focus-sheet {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding-top: 1.5rem;
+  animation: today-main-in 0.32s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+
+/* Ở Today khối này lấp ô lưới cao cố định (height 0 + min-height 100%) và
+   danh sách cuộn bên trong; ở đây cao theo nội dung, không cuộn, không chừa
+   rãnh thanh cuộn bên phải nên mép block thẳng đường kẻ đầu cột. */
+.focus-sheet .today-agenda {
+  height: auto;
+  min-height: 0;
+}
+
+.focus-sheet .today-agenda-list {
+  overflow: visible;
+  scrollbar-gutter: auto;
+  padding-right: 0;
+}
+
+/* Hàng HÔM NAY | Lịch dính trên cùng khi cuộn trang (user yêu cầu 2026-12-19).
+   Có nền để task trôi lên bị che từ đường kẻ trở lên; padding-top là khoảng
+   thở lúc đã dính (lấy bớt từ padding trang nên lúc chưa cuộn y như cũ).
+   z-index: block đang chạy hiệu ứng (transform) không được vẽ đè lên. */
+.focus-sheet .today-col-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: 1rem;
+  background: var(--td-stage);
+}
+
+/* Có hình nền: .today-wrap trong suốt trên kính của .main-wrap → nền hàng dính
+   dùng đúng lớp kính đó thay cho màu giấy đặc. */
+html.has-bg-image .focus-sheet .today-col-head {
+  background: var(--bg-glass-panel);
+}
