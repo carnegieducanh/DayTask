@@ -244,7 +244,7 @@ dependencies = [
 
 [[package]]
 name = "atomic"
-version = "0.3.66"
+version = "0.3.67"
 dependencies = [
  "serde",
  "serde_json",
