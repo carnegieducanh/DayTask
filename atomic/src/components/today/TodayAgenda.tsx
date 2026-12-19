@@ -1,4 +1,4 @@
-import { useMemo, useRef, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, type CSSProperties } from "react";
 import { IconCalendarEvent, IconCheck, IconChevronRight } from "@tabler/icons-react";
 import { useAppStore } from "../../store/appStore";
 import { useT } from "../../i18n";
@@ -30,7 +30,34 @@ export default function TodayAgenda({
 
   const listRef = useRef<HTMLDivElement>(null);
   const doneIds = useMemo(() => new Set(tasks.filter((task) => task.is_done).map((task) => task.id)), [tasks]);
-  const { checkingIds, blockRef, handleTick } = useTickCollapse(listRef, doneIds);
+  // Untick plays the tick animation too (collapse in Done, grow back in
+  // Pending) — a plain slide up read as faster than ticking (2026-12-19).
+  const { checkingIds, blockRef, handleTick } = useTickCollapse(listRef, doneIds, { collapseOnUntick: true });
+
+  // No hover effects while the blocks scroll — the list itself (Today) or the
+  // page around it (focus view, Today's page): blocks gliding under a still
+  // cursor otherwise open their drawer (text shoved 40px right) / flash the
+  // undo preview one after another, which reads as scroll jank (2026-12-19).
+  // Scroll events don't bubble, so catch them on the way down (capture) and
+  // keep the ones from the list or an ancestor. Class set on the DOM directly
+  // — React never touches this className.
+  const hasTasks = tasks.length > 0;
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    let timer = 0;
+    const onScroll = (e: Event) => {
+      if (!(e.target instanceof Node) || !e.target.contains(list)) return;
+      list.classList.add("is-scrolling");
+      clearTimeout(timer);
+      timer = window.setTimeout(() => list.classList.remove("is-scrolling"), 150);
+    };
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener("scroll", onScroll, { capture: true });
+      clearTimeout(timer);
+    };
+  }, [hasTasks]);
 
   const pending = tasks.filter((task) => !task.is_done);
   const done = tasks.filter((task) => task.is_done);
@@ -47,9 +74,10 @@ export default function TodayAgenda({
   function renderBlock(task: Task) {
     const entry = entries.find((e) => e.task_id === task.id);
     const color = task.color ?? categoryColors[task.category];
-    const checked = !!task.is_done || checkingIds.has(task.id);
-    // Being ticked: collapsing on its way to done (no undo preview yet).
-    const ticking = checked && !task.is_done;
+    // In flight: collapsing on its way to the other section, already showing
+    // the state it's heading to (no undo preview meanwhile).
+    const ticking = checkingIds.has(task.id);
+    const checked = !!task.is_done !== ticking;
     // Same block as the week strip (.tws-block); the whole block ticks,
     // the drawer click just bubbles up.
     return (

@@ -1113,6 +1113,40 @@ button.today-clock-lean:focus-visible {
   width: 40px;
 }
 
+/* Đang cuộn danh sách hoặc trang chứa nó (TodayAgenda gắn .is-scrolling, gỡ
+   150ms sau lần cuộn cuối): tắt hover để block trôi qua dưới chuột không lần
+   lượt mở ngăn / hiện xem trước bỏ tích — trông như cuộn bị giật. */
+.today-agenda-list.is-scrolling .today-agenda-block {
+  pointer-events: none;
+}
+
+/* Hiệu ứng hover của khối "Hôm nay" (Today + chế độ tập trung) chậm hơn dải
+   tuần — bản cũ (ngăn 0.5s đường cong dồn đầu, xem trước bỏ tích 0.3s) user
+   thấy ra hơi nhanh (2026-12-19). Chỉ chiều vào: transition đặt trên rule
+   :hover, rời chuột vẫn thu nhanh như cũ để rê dọc danh sách không để lại một
+   loạt ngăn đang thu dở. */
+.today-agenda-block:hover {
+  transition: background 0.5s ease;
+}
+
+.today-agenda-block:hover .tws-block-drawer {
+  transition:
+    width 0.65s cubic-bezier(0.33, 1, 0.68, 1),
+    background 0.35s;
+}
+
+.today-agenda-block:hover .tws-block-drawer svg {
+  transition: all 0.6s cubic-bezier(0.22, 1.24, 0.4, 1);
+}
+
+.today-agenda-block:hover .tws-block-body {
+  transition: opacity 0.5s ease;
+}
+
+.today-agenda-block.done:hover .tws-block-title {
+  transition: text-decoration-color 0.5s ease;
+}
+
 /* Đầu mục "Chưa hoàn thành" / "Đã hoàn thành" trong danh sách Hôm nay:
    eyebrow nhỏ + số đếm + đường kẻ mảnh kéo hết dòng. Cùng cha với các block
    (xem TodayAgenda) nên trượt theo khi tích. */

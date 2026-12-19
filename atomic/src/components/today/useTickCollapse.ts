@@ -28,18 +28,28 @@ function toPos(r: DOMRect, root: HTMLElement, origin: DOMRect): Pos {
 // at its done spot; every other re-sort slides blocks via FLIP. Blocks are
 // grouped by their parent element (a day column / the agenda list).
 // `doneIds` = rendered tasks that are done right now.
+// `collapseOnUntick`: unticking plays the same collapse → grow-back (at the
+// pending spot) instead of flipping at once and sliding there — the agenda
+// wants both directions to take the same time. `checkingIds` then holds tasks
+// in flight either way.
 // No prefers-reduced-motion opt-out (same as the rest of the app): Windows
 // with "Animation effects" off reports it, and that hid these entirely.
-export function useTickCollapse(rootRef: RefObject<HTMLElement | null>, doneIds: Set<number>) {
+export function useTickCollapse(
+  rootRef: RefObject<HTMLElement | null>,
+  doneIds: Set<number>,
+  { collapseOnUntick = false }: { collapseOnUntick?: boolean } = {},
+) {
   const toggleTask = useAppStore((s) => s.toggleTask);
 
   const blockEls = useRef(new Map<number, HTMLElement>());
   const prevPos = useRef(new Map<number, Pos>());
 
   // `collapsing` holds the fill:forwards animations that keep the block
-  // hidden until the re-sorted render.
+  // hidden until the re-sorted render; `toDone` = the state it's heading to.
   const [checkingIds, setCheckingIds] = useState<Set<number>>(new Set());
-  const collapsing = useRef(new Map<number, { el: HTMLElement; container: HTMLElement; anims: Animation[] }>());
+  const collapsing = useRef(
+    new Map<number, { el: HTMLElement; container: HTMLElement; toDone: boolean; anims: Animation[] }>(),
+  );
   // Containers keep their height while a block leaves and comes back, so the
   // page below doesn't bounce.
   const heightLocks = useRef(new Map<HTMLElement, number>());
@@ -78,7 +88,8 @@ export function useTickCollapse(rootRef: RefObject<HTMLElement | null>, doneIds:
   function handleTick(task: Task) {
     const el = blockEls.current.get(task.id);
     const container = el?.parentElement;
-    if (task.is_done || !el || !container) {
+    const toDone = !task.is_done;
+    if ((!toDone && !collapseOnUntick) || !el || !container) {
       toggleTask(task.id);
       return;
     }
@@ -90,6 +101,7 @@ export function useTickCollapse(rootRef: RefObject<HTMLElement | null>, doneIds:
     collapsing.current.set(task.id, {
       el,
       container,
+      toDone,
       anims: [
         el.animate([{ height: `${el.offsetHeight}px`, ...gapShown }, { height: "0px", ...gapHidden }], {
           duration: 600,
@@ -114,7 +126,7 @@ export function useTickCollapse(rootRef: RefObject<HTMLElement | null>, doneIds:
         setTimeout(() => {
           const stuck = collapsing.current.get(task.id);
           if (stuck) {
-            // Toggle failed (task still pending) — bring the block back.
+            // Toggle failed (task kept its state) — bring the block back.
             stuck.anims.forEach((a) => a.cancel());
             collapsing.current.delete(task.id);
             unlockHeight(stuck.container);
@@ -137,14 +149,14 @@ export function useTickCollapse(rootRef: RefObject<HTMLElement | null>, doneIds:
     const origin = root.getBoundingClientRect();
     const hadPrev = prevPos.current.size > 0;
 
-    // Collapsed blocks whose task is now done: drop the hold so they can grow
-    // back in at their new (bottom) spot. Ones re-sorted out of view (behind
-    // the week strip's "+n") just end there.
+    // Collapsed blocks whose task has flipped: drop the hold so they can grow
+    // back in at their new spot. Ones re-sorted out of view (behind the week
+    // strip's "+n") just end there.
     const growIn = new Map<number, HTMLElement>();
     const busy = new Set<Element>();
-    collapsing.current.forEach(({ el: held, container, anims }, id) => {
+    collapsing.current.forEach(({ el: held, container, toDone, anims }, id) => {
       const el = blockEls.current.get(id);
-      if (el === held && !doneIds.has(id)) {
+      if (el === held && doneIds.has(id) !== toDone) {
         busy.add(container);
         return;
       }
