@@ -393,7 +393,9 @@
 
 /* ── Goal Card ──
    Nền = màu danh mục (inline), chữ luôn tối vì nền luôn là pastel ở cả hai theme.
-   Bố cục gọn: tiêu đề (tối đa 2 dòng) · mô tả 1 dòng · hàng chân danh mục + quý + checklist. */
+   Bố cục gọn: tiêu đề (tối đa 2 dòng) · mô tả 1 dòng · hàng chân danh mục + quý + checklist.
+   Chữ trong thẻ dùng font giao diện, tiêu đề đậm 600 như thẻ task ở Week view tab Lịch
+   (.cal-week-task-card): Lora nét mảnh khó đọc trên nền màu, nhất là chữ Nhật. */
 .goal-card {
   position: relative;
   border: 1px solid rgba(0, 0, 0, 0.06);
@@ -487,10 +489,9 @@
 .goal-title {
   flex: 1;
   min-width: 0;
-  font-family: var(--yp-serif);
-  font-size: 1rem;
-  font-weight: 400;
-  line-height: 1.3;
+  font-size: 0.94rem;
+  font-weight: 600;
+  line-height: 1.35;
   color: rgba(0, 0, 0, 0.88);
   /* tiêu đề dài: tối đa 2 dòng, đủ nội dung xem trong modal sửa */
   display: -webkit-box;
@@ -504,7 +505,7 @@
 .goal-desc {
   font-size: 0.78rem;
   line-height: 1.45;
-  color: rgba(0, 0, 0, 0.64);
+  color: rgba(0, 0, 0, 0.72);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -520,12 +521,10 @@
 
 .goal-quarter {
   flex-shrink: 0;
-  font-family: var(--yp-serif);
-  font-style: italic;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   line-height: 1.2;
   white-space: nowrap;
-  color: rgba(0, 0, 0, 0.66);
+  color: rgba(0, 0, 0, 0.72);
 }
 
 .goal-check {
@@ -535,7 +534,7 @@
   align-items: center;
   gap: 8px;
   font-size: 0.75rem;
-  color: rgba(0, 0, 0, 0.66);
+  color: rgba(0, 0, 0, 0.72);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -559,7 +558,7 @@
 
 /* Dòng thời gian đã bỏ ra cho mục tiêu (task đã xong có gắn mục tiêu): giờ tuần · giờ quý
    bên trái, lần gần nhất / việc đã lên lịch tiếp bên phải. Chữ tối như phần còn lại của
-   thẻ vì nền luôn pastel; bị bỏ quên = chữ son nghiêng. */
+   thẻ vì nền luôn pastel; bị bỏ quên = chữ son đậm. */
 .goal-time {
   display: flex;
   align-items: baseline;
@@ -569,7 +568,7 @@
   font-size: 0.75rem;
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
-  color: rgba(0, 0, 0, 0.66);
+  color: rgba(0, 0, 0, 0.72);
 }
 
 .goal-time-main {
@@ -582,25 +581,16 @@
 
 .goal-time-side {
   flex-shrink: 0;
-  font-family: var(--yp-serif);
-  font-style: italic;
-  font-size: 0.78rem;
   white-space: nowrap;
-  color: rgba(0, 0, 0, 0.6);
 }
 
 .goal-time--empty {
-  font-family: var(--yp-serif);
-  font-style: italic;
-  font-size: 0.78rem;
-  color: rgba(0, 0, 0, 0.52);
+  color: rgba(0, 0, 0, 0.62);
 }
 
 .goal-time--neglected .goal-time-main {
-  font-family: var(--yp-serif);
-  font-style: italic;
-  font-size: 0.8rem;
-  color: #a8322a;
+  font-weight: 600;
+  color: #7d1a13;
 }
 
 /* Ghost placeholder at original position while dragging */
