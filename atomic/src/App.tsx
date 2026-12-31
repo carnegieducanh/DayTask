@@ -40,6 +40,8 @@ import UndoToast from './components/UndoToast';
 import SettingsModal from './components/SettingsModal';
 import UpdateDialog from './components/UpdateDialog';
 import { useReminder } from './hooks/useReminder';
+import { useFocusShortcut } from './hooks/useFocusShortcut';
+import { isEditableTarget } from './utils/isEditableTarget';
 import type { Goal, GoalStatus } from './types';
 
 const STATUSES: GoalStatus[] = ['todo', 'doing', 'done'];
@@ -132,6 +134,7 @@ function resolveDropTarget(
 
 function App() {
   useReminder();
+  useFocusShortcut();
   const {
     activeTab, theme, uiScale, language, accentColor, customAccentColor, selectedDate, selectedYear,
     loadTasks, loadGoals, loadCategoryColors, loadTags, initAutostart,
@@ -242,10 +245,6 @@ function App() {
   // Bỏ qua khi đang gõ trong input/textarea/contentEditable để không đè lên
   // undo gõ chữ mặc định của trình duyệt (vd. đang sửa tên task inline).
   useEffect(() => {
-    function isEditableTarget(target: EventTarget | null): boolean {
-      if (!(target instanceof HTMLElement)) return false;
-      return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
-    }
     function handleKeyDown(e: KeyboardEvent) {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
       if (e.key !== 'z' && e.key !== 'Z') return;

@@ -144,6 +144,11 @@ button {
   cursor: pointer;
   font-family: inherit;
 }
+
+/* Viền focus chỉ hiện khi đi bằng phím Tab — xem data-pointer-nav ở useFocusShortcut.ts */
+html[data-pointer-nav] :is(button, a, select, [role="button"]):focus-visible {
+  outline: none;
+}
 input,
 textarea,
 select {

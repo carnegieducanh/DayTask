@@ -30,6 +30,8 @@ export interface UiSlice {
   calendarOpenDate: string | null;
 
   setActiveTab: (tab: Tab) => void;
+  /** Mở chế độ tập trung (FocusView) ở hôm nay — bấm logo hoặc phím Space. */
+  openFocusView: () => void;
   /** Mở tab Heatmap và cuộn tới top danh mục/tag của tuần hiện tại. */
   openHeatmapWeekTop: () => void;
   setHeatmapScrollTarget: (target: 'weekTop' | null) => void;
@@ -79,6 +81,11 @@ export const createUiSlice: StateCreator<AppState, [], [], UiSlice> = (set, get)
   calendarOpenDate: null,
 
   setActiveTab: (tab) => set({ activeTab: tab }),
+
+  openFocusView: () => {
+    get().setSelectedDate(format(new Date(), 'yyyy-MM-dd'));
+    set({ activeTab: 'focus' });
+  },
 
   openCalendarDay: (date) => set({ calendarOpenDate: date, activeTab: 'calendar' }),
   setCalendarOpenDate: (date) => set({ calendarOpenDate: date }),

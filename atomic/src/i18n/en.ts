@@ -16,7 +16,7 @@ export const en: typeof vi = {
     nextYear: "Next Year",
     darkMode: "Dark mode",
     lightMode: "Light mode",
-    focusTip: "Today's list only",
+    focusTip: "Today's list only (Space)",
   },
   cat: {
     work: "Career",

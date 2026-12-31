@@ -495,6 +495,8 @@ export default function JournalView() {
       ? JSON.stringify(items) !== JSON.stringify(ensureLessonItems(selectedEntry.items))
       : JSON.stringify(items.filter(i => i.trim())) !== JSON.stringify(selectedEntry.items)
     : false;
+  // Có chữ chưa lưu → phím Space không rời tab (useFocusShortcut đọc data-unsaved)
+  const hasUnsaved = editingId !== null || (selectedEntry ? isDirty : items.some(i => i.trim()));
 
   const loadAll = useCallback(async (type: JTab, date: string) => {
     const [entry, hist, s, st, dates] = await Promise.all([
@@ -736,7 +738,7 @@ export default function JournalView() {
     : null;
 
   return (
-    <div className="journal-view" data-type={activeType}>
+    <div className="journal-view" data-type={activeType} data-unsaved={hasUnsaved || undefined}>
 
       {/* ── Sidebar: lịch tháng, chuỗi ngày, thống kê ── */}
       <aside className="journal-sidebar" ref={sidebarRef}>

@@ -42,6 +42,7 @@ export default function Sidebar() {
     tasks,
     taskTimeEntries,
     setActiveTab,
+    openFocusView,
     setSelectedDate,
     theme,
     toggleTheme,
@@ -187,14 +188,11 @@ export default function Sidebar() {
 
   return (
     <nav className="sidebar">
-      {/* Logo → chế độ tập trung: chỉ danh sách Hôm nay (FocusView) */}
+      {/* Logo → chế độ tập trung: chỉ danh sách Hôm nay (FocusView). Phím tắt: Space (useFocusShortcut) */}
       <div
         className="sidebar-header"
         title={t.nav.focusTip}
-        onClick={() => {
-          setSelectedDate(format(new Date(), 'yyyy-MM-dd'));
-          setActiveTab('focus');
-        }}
+        onClick={openFocusView}
       >
         <div className="app-logo">
           {/* 1x: bản 32px đã hinting cho chữ nét (src-tauri/icons/_source/make-navbar-logo-32.cjs);
@@ -225,7 +223,9 @@ export default function Sidebar() {
             <button
               key={item.id}
               className={`nav-item${activeTab === item.id ? " active" : ""}`}
-              onClick={() => {
+              onClick={(e) => {
+                // Bấm chuột (detail > 0) thì bỏ focus, để nhấn phím sau đó không hiện viền trên tab cũ
+                if (e.detail > 0) e.currentTarget.blur();
                 if (item.id === 'today') setSelectedDate(format(new Date(), 'yyyy-MM-dd'));
                 setActiveTab(item.id);
               }}
