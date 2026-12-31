@@ -26,7 +26,7 @@ import GoalPicker from "./GoalPicker";
 import { COLOR_PALETTE } from "../../utils/colorPalette";
 import { useT } from "../../i18n";
 import type { Task, Category } from "../../types";
-import { editorRepeatSlots, serializeRepeatDays, type RepeatSlot } from "../../utils/repeatSchedule";
+import { editorRepeatSlots, serializeRepeatDays, timedDays, type RepeatSlot } from "../../utils/repeatSchedule";
 
 // Thứ tự chip thứ trong tuần: CN → T7, giống dải tuần Today và Week view tab Lịch.
 const WEEK_DAYS = [0, 1, 2, 3, 4, 5, 6];
@@ -417,6 +417,19 @@ export default function AddTaskModal({ editTask, onClose, initialStartTime, init
   // Chuỗi đã có sẵn trước khi mở modal (template hoặc instance). Khi đó ô Bắt đầu/Kết thúc
   // chỉ là giờ của riêng ngày này, nên lịch lặp không chạy theo nó nữa.
   const isExistingSeries = !!(editTask && (editTask.repeat_daily === 1 || editTask.series_id != null));
+
+  // Có ngày đặt giờ thì chuỗi xuất hiện mỗi ngày (ngày còn lại nằm ở khay); chỉ chọn thứ
+  // mà không đặt giờ thì chuỗi chỉ xuất hiện đúng các thứ đó — xem repeatSlotOn.
+  const repeatTimedDays = timedDays(repeatSlots);
+  const dowList = (days: number[]) => days.map((d) => t.taskModal.repeatDowShort[d]).join(", ");
+  function repeatHintText(): string {
+    if (isSeriesInstance) return t.taskModal.repeatSeriesHint;
+    if (!repeatDaily || repeatSlots.length === 0) return t.taskModal.repeatHint;
+    if (repeatTimedDays.length > 0) {
+      return repeatTimedDays.length < 7 ? t.taskModal.repeatHintTimed(dowList(repeatTimedDays)) : t.taskModal.repeatHint;
+    }
+    return repeatSlots.length < 7 ? t.taskModal.repeatHintDays(dowList(repeatSlots.map((s) => s.day))) : t.taskModal.repeatHint;
+  }
 
   useEffect(() => {
     if (editTask) {
@@ -1081,13 +1094,7 @@ export default function AddTaskModal({ editTask, onClose, initialStartTime, init
                       <div className="form-label" style={{ marginBottom: 2 }}>
                         {t.taskModal.repeatLabel}
                       </div>
-                      <div className="repeat-hint">
-                        {isSeriesInstance
-                          ? t.taskModal.repeatSeriesHint
-                          : repeatDaily && repeatSlots.length > 0 && repeatSlots.length < 7
-                            ? t.taskModal.repeatHintDays(repeatSlots.map((s) => t.taskModal.repeatDowShort[s.day]).join(", "))
-                            : t.taskModal.repeatHint}
-                      </div>
+                      <div className="repeat-hint">{repeatHintText()}</div>
                     </div>
                     <button
                       type="button"
@@ -1133,7 +1140,11 @@ export default function AddTaskModal({ editTask, onClose, initialStartTime, init
 
                       {scheduleError && <div className="time-error repeat-schedule-error">{scheduleError}</div>}
                       <div className="repeat-note">
-                        {repeatSlots.length === 0 ? t.taskModal.repeatEveryDayNote : t.taskModal.repeatNoTimeNote}
+                        {repeatSlots.length === 0
+                          ? t.taskModal.repeatEveryDayNote
+                          : repeatTimedDays.length > 0
+                            ? t.taskModal.repeatOtherDaysNote
+                            : t.taskModal.repeatNoTimeNote}
                         {isExistingSeries && ` · ${t.taskModal.repeatApplyNote}`}
                       </div>
                     </div>

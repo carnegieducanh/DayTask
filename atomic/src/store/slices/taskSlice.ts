@@ -36,10 +36,10 @@ function isMainWindow(): boolean {
 
 /**
  * Tạo instance còn thiếu của các chuỗi lặp cho mọi ngày trong [start, end], theo lịch
- * của từng template: chỉ vào đúng thứ đã chọn; thứ nào có giờ thì ghi luôn time entry
- * (task lên thẳng dòng thời gian), không giờ thì nằm ở khay "Chờ xếp lịch" như trước.
- * scheduledOnly: chỉ xét chuỗi có lịch theo thứ — chuỗi "hằng ngày" cũ vẫn chỉ được
- * tạo khi mở đúng ngày đó (loadTasks), không tạo trước.
+ * của từng template (repeatSlotOn): thứ nào có giờ thì ghi luôn time entry (task lên thẳng
+ * dòng thời gian), không giờ hoặc không được chọn thì nằm ở khay "Chờ xếp lịch".
+ * scheduledOnly: chỉ tạo các buổi có giờ — task nằm khay (cả chuỗi "hằng ngày" cũ) chỉ
+ * được tạo khi mở đúng ngày đó (loadTasks), không tạo trước.
  */
 async function materializeRepeats(db: Db, start: string, end: string, scheduledOnly: boolean): Promise<CreatedInstance[]> {
   const templates = await db.select<{
@@ -70,7 +70,7 @@ async function materializeRepeats(db: Db, start: string, end: string, scheduledO
       if (tpl.repeat_end_date && tpl.repeat_end_date < date) continue;
       if (existing.has(`${tpl.id}|${date}`)) continue;
       const slot = repeatSlotOn(tpl.repeat_days, date);
-      if (!slot) continue;
+      if (!slot || (scheduledOnly && !slot.start)) continue;
 
       // deck_position lấy theo template để khay giữ thứ tự đã sắp (xem reorderDeckTasks).
       const result = await db.execute(

@@ -53,10 +53,20 @@ export function editorRepeatSlots(raw: string | null | undefined): RepeatSlot[] 
   return parseRepeatDays(raw) ?? [];
 }
 
-/** Slot của chuỗi vào ngày `date`; undefined = chuỗi không lặp vào thứ đó. */
+/** Các thứ có đặt giờ — chuỗi có ít nhất 1 thứ như vậy thì xuất hiện mỗi ngày (xem repeatSlotOn). */
+export function timedDays(slots: RepeatSlot[]): number[] {
+  return slots.filter((s) => s.start && s.end).map((s) => s.day);
+}
+
+/**
+ * Slot của chuỗi vào ngày `date`; undefined = chuỗi không xuất hiện ngày đó.
+ * Chuỗi có đặt giờ: thứ không được chọn vẫn có task, nằm ở khay "Chờ xếp lịch".
+ * Chuỗi chỉ chọn thứ mà không đặt giờ nào: chỉ xuất hiện đúng các thứ đã chọn.
+ */
 export function repeatSlotOn(raw: string | null | undefined, date: string): RepeatSlot | undefined {
   const day = weekdayOf(date);
   const slots = parseRepeatDays(raw);
-  if (!slots) return { day, start: null, end: null };
-  return slots.find((s) => s.day === day);
+  const picked = slots?.find((s) => s.day === day);
+  if (picked) return picked;
+  return !slots || timedDays(slots).length > 0 ? { day, start: null, end: null } : undefined;
 }

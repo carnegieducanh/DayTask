@@ -143,7 +143,7 @@ export const mockChecklist: GoalChecklistItem[] = [
 // ---------- in-memory ops ----------
 
 // Bản trong bộ nhớ của materializeRepeats (taskSlice.ts): tạo instance còn thiếu của
-// chuỗi lặp cho [start, end] theo lịch thứ/giờ; scheduledOnly = bỏ qua chuỗi "hằng ngày" cũ.
+// chuỗi lặp cho [start, end] theo lịch thứ/giờ; scheduledOnly = chỉ tạo các buổi có giờ.
 export function dbMaterializeRepeats(
   start: string,
   end: string,
@@ -165,7 +165,7 @@ export function dbMaterializeRepeats(
       if (tpl.date >= date || (tpl.repeat_end_date && tpl.repeat_end_date < date)) continue;
       if (mockTasks.some((inst) => inst.series_id === tpl.id && inst.date === date)) continue;
       const slot = repeatSlotOn(tpl.repeat_days, date);
-      if (!slot) continue;
+      if (!slot || (scheduledOnly && !slot.start)) continue;
       const instance: Task = {
         id: _nextTaskId++,
         title: tpl.title,
