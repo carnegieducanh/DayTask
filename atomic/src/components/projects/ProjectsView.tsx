@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import '../books/books.css'; // modal thêm/sửa (.books-modal-*) dùng chung với Books tab
 import './projects.css';
 import { format } from 'date-fns';
@@ -7,7 +7,6 @@ import {
   IconPlus,
   IconX,
   IconSearch,
-  IconChevronDown,
   IconChevronLeft,
 } from '@tabler/icons-react';
 import type { Project, ProjectFolder, FolderTag, ProjectStatus, ProjectCategory, NewProject } from '../../types';
@@ -33,6 +32,7 @@ import {
 import { useT } from '../../i18n';
 import { CATEGORY_TAB_ICON } from './icons';
 import { resizeCoverThumbFromDataUrl } from './projectImageUtils';
+import YearPicker from '../YearPicker';
 import Pagination from './Pagination';
 import FolderCard from './FolderCard';
 import AddFolderModal from './AddFolderModal';
@@ -43,7 +43,6 @@ import AddProjectModal from './AddProjectModal';
 type StatusFilter = 'all' | ProjectStatus;
 type SortBy = 'date' | 'title' | 'status';
 
-const YEAR_LIST_VISIBLE = 3;
 const FOLDER_PAGE_SIZE = 12;
 const PROJECT_PAGE_SIZE = 12;
 
@@ -66,9 +65,6 @@ export default function ProjectsView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortBy>('date');
   const [years, setYears] = useState<{ year: number; count: number }[]>([]);
-  const [yearListExpanded, setYearListExpanded] = useState(false);
-  const [yearListCollapsedHeight, setYearListCollapsedHeight] = useState<number | undefined>(undefined);
-  const [yearListFullHeight, setYearListFullHeight] = useState<number | undefined>(undefined);
   const [stats, setStats] = useState({ total: 0, inProgress: 0, completed: 0 });
   const [yearStats, setYearStats] = useState({ total: 0, inProgress: 0, completed: 0 });
   const [showAddFolderModal, setShowAddFolderModal] = useState(false);
@@ -83,7 +79,6 @@ export default function ProjectsView() {
 
   const mainRef = useRef<HTMLDivElement>(null);
   const sidebarRef = useRef<HTMLDivElement>(null);
-  const yearListRef = useRef<HTMLDivElement>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const deleteProjectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const deleteFolderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -421,27 +416,11 @@ export default function ProjectsView() {
     setProjectPage(1);
   }
 
-  function handleYearFilter(year: number) {
-    setYearFilter((prev) => (prev === year ? null : year));
+  function handleYearFilter(year: number | null) {
+    setYearFilter(year);
     setFolderPage(1);
     setProjectPage(1);
   }
-
-  useLayoutEffect(() => {
-    const el = yearListRef.current;
-    if (!el) return;
-    const items = Array.from(el.children) as HTMLElement[];
-    const full = el.scrollHeight;
-    const collapsed = items.length > YEAR_LIST_VISIBLE
-      ? items[YEAR_LIST_VISIBLE - 1].offsetTop + items[YEAR_LIST_VISIBLE - 1].offsetHeight
-      : full;
-    setYearListFullHeight(full);
-    setYearListCollapsedHeight(collapsed);
-  }, [years]);
-
-  useEffect(() => {
-    setYearListExpanded(false);
-  }, [category, statusFilter]);
 
   const copy = t.projects.categoryCopy[category];
 
@@ -536,19 +515,31 @@ export default function ProjectsView() {
 
   return (
     <div className="pj-wrap">
-      <nav className="pj-sections">
-        {(['product', 'figma', 'piano'] as ProjectCategory[]).map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            className={`pj-section-tab${category === cat ? ' active' : ''}`}
-            onClick={() => handleCategoryChange(cat)}
-          >
-            {CATEGORY_TAB_ICON[cat]}
-            {t.projects.categoryLabels[cat]}
-          </button>
-        ))}
-      </nav>
+      <div className="pj-sections">
+        {years.length > 0 && (
+          <YearPicker
+            key={`years-${category}`}
+            label={t.projects.byYear}
+            years={years}
+            value={yearFilter}
+            onChange={handleYearFilter}
+          />
+        )}
+
+        <nav className="pj-section-tabs">
+          {(['product', 'figma', 'piano'] as ProjectCategory[]).map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              className={`pj-section-tab${category === cat ? ' active' : ''}`}
+              onClick={() => handleCategoryChange(cat)}
+            >
+              {CATEGORY_TAB_ICON[cat]}
+              {t.projects.categoryLabels[cat]}
+            </button>
+          ))}
+        </nav>
+      </div>
 
       <div className="pj-body">
         {/* ── Cột lọc ── */}
@@ -583,40 +574,6 @@ export default function ProjectsView() {
               <span className="pj-rail-count">{stats.completed}</span>
             </button>
           </section>
-
-          {years.length > 0 && (
-            <section className="pj-rail-section">
-              <div className="pj-rail-label">{t.projects.byYear}</div>
-              <div
-                key={`years-${category}`}
-                ref={yearListRef}
-                className={`pj-year-list${years.length > YEAR_LIST_VISIBLE ? ' collapsible' : ''}${yearListExpanded ? ' expanded' : ''}`}
-                style={{ maxHeight: yearListExpanded ? yearListFullHeight : (yearListCollapsedHeight ?? yearListFullHeight) }}
-              >
-                {years.map(({ year, count }) => (
-                  <button
-                    key={year}
-                    type="button"
-                    className={`pj-rail-item${yearFilter === year ? ' active' : ''}`}
-                    onClick={() => handleYearFilter(year)}
-                  >
-                    <span className="pj-rail-name pj-rail-year">{year}</span>
-                    <span className="pj-rail-count">{count}</span>
-                  </button>
-                ))}
-              </div>
-              {years.length > YEAR_LIST_VISIBLE && (
-                <button
-                  type="button"
-                  className="pj-rail-more"
-                  onClick={() => setYearListExpanded((v) => !v)}
-                >
-                  {yearListExpanded ? t.projects.seeLess : t.projects.seeMore}
-                  <IconChevronDown size={12} className={`pj-rail-more-chevron${yearListExpanded ? ' open' : ''}`} />
-                </button>
-              )}
-            </section>
-          )}
 
           {folderTags.length > 0 && (
             <section className="pj-rail-section">

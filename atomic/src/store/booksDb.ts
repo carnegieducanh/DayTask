@@ -34,6 +34,16 @@ async function rowToBook(
   return { ...row, tags: tagRows.map((t) => t.tag) };
 }
 
+/**
+ * Năm xếp kệ của sách (bản JS tương ứng: `bookShelfYear` trong bookUtils.ts).
+ * Đã đọc xong → năm đọc xong. Đang đọc / muốn đọc → luôn theo sang năm hiện tại;
+ * chỉ tính lúc truy vấn, started_date trong DB giữ nguyên.
+ */
+function shelfYearSql(prefix = ''): string {
+  const year = `CAST(strftime('%Y', COALESCE(${prefix}finished_date, ${prefix}started_date, ${prefix}created_at)) AS INTEGER)`;
+  return `CASE WHEN ${prefix}status = 'finished' THEN ${year} ELSE MAX(${year}, ${new Date().getFullYear()}) END`;
+}
+
 export async function dbGetBooks(opts: {
   status?: BookStatus;
   year?: number;
@@ -55,7 +65,7 @@ export async function dbGetBooks(opts: {
   }
 
   if (opts.year) {
-    conditions.push(`CAST(strftime('%Y', COALESCE(finished_date, started_date, created_at)) AS INTEGER) = $${idx++}`);
+    conditions.push(`${shelfYearSql()} = $${idx++}`);
     params.push(opts.year);
   }
 
@@ -79,7 +89,7 @@ export async function dbGetBooks(opts: {
   }
 
   const rows = await db.select<BookRow[]>(
-    `SELECT * FROM books ${where} ORDER BY COALESCE(finished_date, started_date, created_at) DESC ${limitClause}`,
+    `SELECT * FROM books ${where} ORDER BY ${shelfYearSql()} DESC, COALESCE(finished_date, started_date, created_at) DESC ${limitClause}`,
     params
   );
   let books = await Promise.all(rows.map((r) => rowToBook(db, r)));
@@ -180,7 +190,7 @@ export async function dbGetYearsWithCounts(): Promise<
   const db = await getDb();
   return db.select<{ year: number; total: number; finished: number; reading: number; wantToRead: number }[]>(
     `SELECT
-       CAST(strftime('%Y', COALESCE(finished_date, started_date, created_at)) AS INTEGER) as year,
+       ${shelfYearSql()} as year,
        COUNT(*) as total,
        SUM(CASE WHEN status = 'finished' THEN 1 ELSE 0 END) as finished,
        SUM(CASE WHEN status = 'reading' THEN 1 ELSE 0 END) as reading,
@@ -233,7 +243,7 @@ export async function dbGetTagCounts(year?: number): Promise<{ tag: string; coun
       `SELECT bt.tag as tag, COUNT(*) as count
        FROM book_tags bt
        JOIN books b ON b.id = bt.book_id
-       WHERE CAST(strftime('%Y', COALESCE(b.finished_date, b.started_date, b.created_at)) AS INTEGER) = $1
+       WHERE ${shelfYearSql('b.')} = $1
        GROUP BY bt.tag ORDER BY count DESC`,
       [year]
     );

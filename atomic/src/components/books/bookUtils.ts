@@ -68,6 +68,12 @@ export function bookSortKey(book: Book): string {
   return book.finished_date ?? book.started_date ?? book.created_at;
 }
 
+/** Năm xếp kệ: sách chưa đọc xong luôn theo sang năm hiện tại (khớp `shelfYearSql` trong booksDb.ts). */
+export function bookShelfYear(book: Book): number {
+  const year = Number(bookSortKey(book).slice(0, 4));
+  return book.status === 'finished' ? year : Math.max(year, new Date().getFullYear());
+}
+
 export function sortBooks(list: Book[], sortBy: SortBy): Book[] {
   const arr = [...list];
   if (sortBy === 'title') arr.sort((a, b) => a.title.localeCompare(b.title));

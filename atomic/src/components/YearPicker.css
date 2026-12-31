@@ -1,0 +1,84 @@
+/* ══ Bộ chọn năm — góc trái dải trên cùng của tab Dự án và Sách ══
+   Cùng chỗ và cùng kiểu nút tròn ‹ › với Lịch, Kế hoạch năm, Heatmap. Token riêng vì
+   dùng ở 2 tab khác nhau (cùng giá trị bảng màu editorial). */
+.year-picker {
+  --yr-rule: #ddd7cb;
+  --yr-rule-soft: #e8e3d9;
+  --yr-ink: #2a2723;
+  --yr-ink-2: #45413a;
+  --yr-muted: #6e695f;
+  --yr-serif: "Lora", "Yu Mincho", Georgia, serif;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  animation: today-topbar-in 0.28s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+
+[data-theme="dark"] .year-picker {
+  --yr-rule: #34322e;
+  --yr-rule-soft: #262523;
+  --yr-ink: #ebe7df;
+  --yr-ink-2: #cfcac0;
+  --yr-muted: #8f8a80;
+}
+
+.year-picker-label {
+  flex-shrink: 0;
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--yr-muted);
+}
+
+.year-picker-nav {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+}
+
+.year-picker-btn {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--yr-rule);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--yr-ink-2);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.year-picker-btn:hover:not(:disabled) {
+  background: var(--yr-rule-soft);
+  border-color: var(--yr-muted);
+}
+.year-picker-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Năm đang xem — bấm vào để xem mọi năm */
+.year-picker-value {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--yr-ink);
+  font-family: var(--yr-serif);
+  font-size: 1.25rem;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1.5;
+  white-space: nowrap;
+  text-decoration: underline 1px transparent;
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+  transition: text-decoration-color 0.15s;
+}
+.year-picker-value:hover {
+  text-decoration-color: var(--yr-muted);
+}

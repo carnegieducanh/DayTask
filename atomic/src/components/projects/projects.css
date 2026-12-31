@@ -96,14 +96,24 @@
   flex-direction: column;
 }
 
-/* ── Dải chuyên mục (Lập trình / Figma / Piano): tab gạch chân đè đường kẻ ── */
+/* ── Dải trên cùng: chọn năm (YearPicker) bên trái, chuyên mục (Lập trình / Figma / Piano)
+   ở chính giữa. Hai cột bên bằng nhau nên chuyên mục đứng giữa dải dù chữ năm dài ngắn;
+   cửa sổ quá hẹp thì cột trái đẩy ra chứ không đè lên. Lề trái thẳng hàng với nhãn mục
+   ở cột lọc. Tab gạch chân đè đường kẻ ── */
 .pj-sections {
-  display: flex;
-  gap: 1.75rem;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  column-gap: 1rem;
   flex-shrink: 0;
-  padding: 0 1.75rem;
+  padding: 0 1.625rem;
   border-bottom: 1px solid var(--pj-rule);
   animation: today-topbar-in 0.28s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+
+.pj-section-tabs {
+  grid-column: 2; /* giữ ở giữa cả khi chưa có năm nào (YearPicker ẩn) */
+  display: flex;
+  gap: 1.75rem;
 }
 
 .pj-section-tab {
@@ -182,11 +192,8 @@
 .pj-rail-anim {
   animation: pj-rail-list-in 0.26s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
 }
-.pj-year-list {
-  animation: pj-rail-list-in 0.26s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.04s both;
-}
 .pj-rail-tags-anim {
-  animation: pj-rail-list-in 0.26s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.08s both;
+  animation: pj-rail-list-in 0.26s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.04s both;
 }
 
 .pj-rail-section {
@@ -244,11 +251,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.pj-rail-year {
-  font-family: var(--pj-serif);
-  font-size: 0.94rem;
-  font-variant-numeric: lining-nums tabular-nums;
-}
 
 .pj-rail-count {
   flex-shrink: 0;
@@ -259,58 +261,6 @@
 }
 .pj-rail-item.active .pj-rail-count {
   color: var(--pj-seal);
-}
-
-/* Năm: thu gọn 3 dòng, "Xem thêm" mở hết */
-.pj-year-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.pj-year-list.collapsible {
-  position: relative;
-  overflow: hidden;
-  transition: max-height 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94);
-}
-.pj-year-list.collapsible::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1.5rem;
-  background: linear-gradient(to bottom, transparent, var(--pj-rail));
-  pointer-events: none;
-  transition: opacity 0.25s ease;
-}
-.pj-year-list.collapsible.expanded::after {
-  opacity: 0;
-}
-
-.pj-rail-more {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  align-self: flex-start;
-  margin: 0.25rem 0 0 0.5rem;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--pj-muted);
-  font-family: var(--pj-serif);
-  font-style: italic;
-  font-size: 0.8rem;
-  cursor: pointer;
-  transition: color 0.15s;
-}
-.pj-rail-more:hover {
-  color: var(--pj-ink);
-}
-.pj-rail-more-chevron {
-  transition: transform 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94);
-}
-.pj-rail-more-chevron.open {
-  transform: rotate(180deg);
 }
 
 .pj-rail-search {

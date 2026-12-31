@@ -25,7 +25,8 @@ import {
   seedBooksIfEmpty,
 } from '../../store/booksDb';
 import { useT } from '../../i18n';
-import { sortBooks, bookSortKey, type SortBy } from './bookUtils';
+import { sortBooks, bookShelfYear, type SortBy } from './bookUtils';
+import YearPicker from '../YearPicker';
 import BookCard from './BookCard';
 import BookDetailModal from './BookDetailModal';
 import AddBookModal from './AddBookModal';
@@ -178,10 +179,6 @@ export default function BooksView() {
     if (searchQuery) setSearchQuery('');
   }
 
-  function handleYearFilter(year: number) {
-    setYearFilter((prev) => (prev === year ? null : year));
-  }
-
   function handleTagFilter(tag: string) {
     const next = tagFilter === tag ? null : tag;
     setTagFilter(next);
@@ -299,37 +296,37 @@ export default function BooksView() {
 
   const grouped = useMemo(() => {
     if (!groupByYear) return [];
-    const map = new Map<string, Book[]>();
+    const map = new Map<number, Book[]>();
     for (const b of sortBooks(books, sortBy)) {
-      const y = bookSortKey(b).slice(0, 4);
+      const y = bookShelfYear(b);
       if (!map.has(y)) map.set(y, []);
       map.get(y)!.push(b);
     }
-    return [...map.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+    return [...map.entries()].sort((a, b) => b[0] - a[0]);
   }, [books, sortBy, groupByYear]);
 
   const flatList = useMemo(() => sortBooks(books, sortBy), [books, sortBy]);
 
   const goalPct = readingGoal ? Math.min(100, Math.round((currentYearCount / readingGoal) * 100)) : 0;
 
+  // Số đếm theo năm đang chọn; "Tất cả các năm" mới dùng tổng toàn tủ sách
+  const counts = useMemo(() => {
+    if (yearFilter === null) return stats;
+    return years.find((y) => y.year === yearFilter) ?? { total: 0, finished: 0, reading: 0, wantToRead: 0 };
+  }, [yearFilter, years, stats]);
+
   const headerSubText = useMemo(() => {
     if (tagFilter) {
       const count = tagCounts.find((tc) => tc.tag === tagFilter)?.count ?? 0;
       return t.books.booksCount(count);
     }
-    if (yearFilter) {
-      const entry = years.find((y) => y.year === yearFilter);
-      const count = libraryFilter === 'finished' ? entry?.finished
-        : libraryFilter === 'reading' ? entry?.reading
-        : libraryFilter === 'want_to_read' ? entry?.wantToRead
-        : entry?.total;
-      return t.books.booksCount(count ?? 0);
+    if (libraryFilter === 'reading') return t.books.booksCount(counts.reading);
+    if (libraryFilter === 'want_to_read') return t.books.booksCount(counts.wantToRead);
+    if (libraryFilter === 'finished') {
+      return yearFilter === null ? t.books.totalRead(counts.finished) : t.books.booksCount(counts.finished);
     }
-    if (libraryFilter === 'reading') return t.books.booksCount(stats.reading);
-    if (libraryFilter === 'want_to_read') return t.books.booksCount(stats.wantToRead);
-    if (libraryFilter === 'finished') return t.books.totalRead(stats.finished);
-    return t.books.booksCount(stats.total);
-  }, [tagFilter, yearFilter, libraryFilter, tagCounts, years, stats, books, t]);
+    return t.books.booksCount(counts.total);
+  }, [tagFilter, yearFilter, libraryFilter, tagCounts, counts, t]);
 
   const emptyText = searchQuery
     ? t.books.emptySearch
@@ -351,10 +348,10 @@ export default function BooksView() {
   ].filter(Boolean).join(' · ');
 
   const libraryItems: { id: LibraryFilter; label: string; count: number }[] = [
-    { id: 'all', label: t.books.filterAll, count: stats.total },
-    { id: 'finished', label: t.books.filterFinished, count: stats.finished },
-    { id: 'reading', label: t.books.filterReading, count: stats.reading },
-    { id: 'want_to_read', label: t.books.filterWantToRead, count: stats.wantToRead },
+    { id: 'all', label: t.books.filterAll, count: counts.total },
+    { id: 'finished', label: t.books.filterFinished, count: counts.finished },
+    { id: 'reading', label: t.books.filterReading, count: counts.reading },
+    { id: 'want_to_read', label: t.books.filterWantToRead, count: counts.wantToRead },
   ];
 
   function renderShelf(list: Book[]) {
@@ -375,182 +372,167 @@ export default function BooksView() {
 
   return (
     <div className="bk-wrap">
-      {/* ── Cột lọc ── */}
-      <aside ref={sidebarRef} className="bk-rail">
-        <section className="bk-rail-section">
-          <div className="bk-rail-label">{t.books.library}</div>
-          {libraryItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`bk-rail-item${libraryFilter === item.id ? ' active' : ''}`}
-              onClick={() => handleLibraryFilter(item.id)}
-            >
-              <span className={`bk-status-dot status-${item.id}`} />
-              <span className="bk-rail-name">{item.label}</span>
-              <span className="bk-rail-count">{item.count}</span>
-            </button>
-          ))}
-        </section>
-
+      <div className="bk-sections">
         {years.length > 0 && (
-          <section className="bk-rail-section">
-            <div className="bk-rail-label">{t.books.byYear}</div>
-            {years.map(({ year, total, finished, reading, wantToRead }) => {
-              const badgeCount = libraryFilter === 'finished' ? finished
-                : libraryFilter === 'reading' ? reading
-                : libraryFilter === 'want_to_read' ? wantToRead
-                : total;
-              return (
-                <button
-                  key={year}
-                  type="button"
-                  className={`bk-rail-item${yearFilter === year ? ' active' : ''}`}
-                  onClick={() => handleYearFilter(year)}
-                >
-                  <span className="bk-rail-name bk-rail-year">{year}</span>
-                  <span className="bk-rail-count">{badgeCount}</span>
-                </button>
-              );
-            })}
-          </section>
+          <YearPicker label={t.books.byYear} years={years} value={yearFilter} onChange={setYearFilter} />
         )}
+      </div>
 
-        {tagCounts.length > 0 && (
+      <div className="bk-body">
+        {/* ── Cột lọc ── */}
+        <aside ref={sidebarRef} className="bk-rail">
           <section className="bk-rail-section">
-            <div className="bk-rail-label">{t.books.genre}</div>
-            {tagCounts.map(({ tag, count }) => (
+            <div className="bk-rail-label">{t.books.library}</div>
+            {libraryItems.map((item) => (
               <button
-                key={tag}
+                key={item.id}
                 type="button"
-                className={`bk-rail-item${tagFilter === tag ? ' active' : ''}`}
-                onClick={() => handleTagFilter(tag)}
+                className={`bk-rail-item${libraryFilter === item.id ? ' active' : ''}`}
+                onClick={() => handleLibraryFilter(item.id)}
               >
-                <span className="bk-rail-name">{tag}</span>
-                <span className="bk-rail-count">{count}</span>
+                <span className={`bk-status-dot status-${item.id}`} />
+                <span className="bk-rail-name">{item.label}</span>
+                <span className="bk-rail-count">{item.count}</span>
               </button>
             ))}
           </section>
-        )}
-      </aside>
 
-      {/* ── Trang chính ── */}
-      <div ref={mainRef} className="bk-main">
-        <div className="bk-page">
-          <header className="bk-head">
-            <div className="bk-head-main">
-              <span className="bk-eyebrow">{eyebrowText}</span>
-              <h1 className="bk-title">{t.books.title}</h1>
-              <p className="bk-subtitle">{headerSubText}</p>
-            </div>
+          {tagCounts.length > 0 && (
+            <section className="bk-rail-section">
+              <div className="bk-rail-label">{t.books.genre}</div>
+              {tagCounts.map(({ tag, count }) => (
+                <button
+                  key={tag}
+                  type="button"
+                  className={`bk-rail-item${tagFilter === tag ? ' active' : ''}`}
+                  onClick={() => handleTagFilter(tag)}
+                >
+                  <span className="bk-rail-name">{tag}</span>
+                  <span className="bk-rail-count">{count}</span>
+                </button>
+              ))}
+            </section>
+          )}
+        </aside>
 
-            <div className="bk-head-side">
-              <div className="bk-goal">
-                <div className="bk-goal-top">
-                  <span className="bk-goal-label">{t.books.goalTitle(currentYear)}</span>
-                  {readingGoal !== null && !editingGoal && (
-                    <button className="bk-goal-edit" onClick={handleStartGoalEdit} title={t.books.edit}>
-                      <IconPencil size={12} />
-                    </button>
+        {/* ── Trang chính ── */}
+        <div ref={mainRef} className="bk-main">
+          <div className="bk-page">
+            <header className="bk-head">
+              <div className="bk-head-main">
+                <span className="bk-eyebrow">{eyebrowText}</span>
+                <h1 className="bk-title">{t.books.title}</h1>
+                <p className="bk-subtitle">{headerSubText}</p>
+              </div>
+
+              <div className="bk-head-side">
+                <div className="bk-goal">
+                  <div className="bk-goal-top">
+                    <span className="bk-goal-label">{t.books.goalTitle(currentYear)}</span>
+                    {readingGoal !== null && !editingGoal && (
+                      <button className="bk-goal-edit" onClick={handleStartGoalEdit} title={t.books.edit}>
+                        <IconPencil size={12} />
+                      </button>
+                    )}
+                  </div>
+
+                  {editingGoal ? (
+                    <div className="bk-goal-editor">
+                      <input
+                        type="number"
+                        min={1}
+                        className="bk-goal-input"
+                        placeholder={t.books.goalPlaceholder}
+                        value={goalInput}
+                        onChange={(e) => setGoalInput(e.target.value)}
+                        autoFocus
+                        onKeyDown={(e) => { if (e.key === 'Enter') handleSaveGoal(); if (e.key === 'Escape') setEditingGoal(false); }}
+                      />
+                      <button className="bk-goal-editor-btn" onClick={handleSaveGoal}><IconCheck size={13} /></button>
+                      <button className="bk-goal-editor-btn" onClick={() => setEditingGoal(false)}><IconX size={13} /></button>
+                    </div>
+                  ) : readingGoal ? (
+                    <>
+                      <div className="bk-goal-value">
+                        <span className="bk-goal-num">{currentYearCount}</span>
+                        <span className="bk-goal-of">/ {t.books.booksCount(readingGoal)}</span>
+                        <span className="bk-goal-pct">{goalPct}%</span>
+                      </div>
+                      <span className="bk-progress"><span style={{ width: `${goalPct}%` }} /></span>
+                    </>
+                  ) : (
+                    <button className="bk-goal-cta" onClick={handleStartGoalEdit}>{t.books.setGoalCta}</button>
                   )}
                 </div>
 
-                {editingGoal ? (
-                  <div className="bk-goal-editor">
-                    <input
-                      type="number"
-                      min={1}
-                      className="bk-goal-input"
-                      placeholder={t.books.goalPlaceholder}
-                      value={goalInput}
-                      onChange={(e) => setGoalInput(e.target.value)}
-                      autoFocus
-                      onKeyDown={(e) => { if (e.key === 'Enter') handleSaveGoal(); if (e.key === 'Escape') setEditingGoal(false); }}
-                    />
-                    <button className="bk-goal-editor-btn" onClick={handleSaveGoal}><IconCheck size={13} /></button>
-                    <button className="bk-goal-editor-btn" onClick={() => setEditingGoal(false)}><IconX size={13} /></button>
-                  </div>
-                ) : readingGoal ? (
-                  <>
-                    <div className="bk-goal-value">
-                      <span className="bk-goal-num">{currentYearCount}</span>
-                      <span className="bk-goal-of">/ {t.books.booksCount(readingGoal)}</span>
-                      <span className="bk-goal-pct">{goalPct}%</span>
-                    </div>
-                    <span className="bk-progress"><span style={{ width: `${goalPct}%` }} /></span>
-                  </>
-                ) : (
-                  <button className="bk-goal-cta" onClick={handleStartGoalEdit}>{t.books.setGoalCta}</button>
-                )}
-              </div>
-
-              <button type="button" className="bk-btn-primary" onClick={() => setShowAddModal(true)}>
-                <IconPlus size={15} />
-                {t.books.addBook}
-              </button>
-            </div>
-          </header>
-
-          <div className="bk-toolbar">
-            <div className="bk-search">
-              <IconSearch size={14} />
-              <input
-                placeholder={t.books.searchPlaceholder}
-                value={searchQuery}
-                onChange={(e) => handleSearch(e.target.value)}
-                spellCheck={false}
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  className="bk-search-clear"
-                  onClick={() => { setSearchQuery(''); loadBooks(libraryFilter, yearFilter, tagFilter, ''); }}
-                >
-                  <IconX size={12} />
+                <button type="button" className="bk-btn-primary" onClick={() => setShowAddModal(true)}>
+                  <IconPlus size={15} />
+                  {t.books.addBook}
                 </button>
-              )}
-            </div>
-            <label className="bk-sort">
-              <span className="bk-sort-label">{t.projects.sortBy}</span>
-              <select className="bk-sort-select" value={sortBy} onChange={(e) => setSortBy(e.target.value as SortBy)}>
-                <option value="date">{t.books.sortDate}</option>
-                <option value="title">{t.books.sortTitle}</option>
-                <option value="author">{t.books.sortAuthor}</option>
-              </select>
-            </label>
-          </div>
+              </div>
+            </header>
 
-          {/* Khối nội dung phải giữ animation (transform → stacking context): khối giấy
-              sau bìa (::after z-index -1) cần một stacking context gần nhất không có nền. */}
-          <div key={`${libraryFilter}-${yearFilter ?? ''}-${tagFilter ?? ''}`} className="bk-content">
-            {books.length === 0 ? (
-              <div className="bk-empty">
-                <p>{emptyText}</p>
-                {!searchQuery && (
-                  <button type="button" className="bk-btn-primary" onClick={() => setShowAddModal(true)}>
-                    <IconPlus size={15} />
-                    {t.books.addBook}
+            <div className="bk-toolbar">
+              <div className="bk-search">
+                <IconSearch size={14} />
+                <input
+                  placeholder={t.books.searchPlaceholder}
+                  value={searchQuery}
+                  onChange={(e) => handleSearch(e.target.value)}
+                  spellCheck={false}
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    className="bk-search-clear"
+                    onClick={() => { setSearchQuery(''); loadBooks(libraryFilter, yearFilter, tagFilter, ''); }}
+                  >
+                    <IconX size={12} />
                   </button>
                 )}
               </div>
-            ) : groupByYear ? (
-              grouped.map(([year, list]) => (
-                <section key={year} className="bk-year">
-                  <div className="bk-year-head">
-                    <h2 className="bk-year-num">{year}</h2>
-                    <span className="bk-year-count">{t.books.booksCount(list.length)}</span>
-                  </div>
-                  {renderShelf(list)}
-                </section>
-              ))
-            ) : (
-              renderShelf(flatList)
-            )}
-            {hasMoreBooks && (
-              <div ref={loadMoreSentinelRef} className="bk-load-more">
-                {loadingMore && <span>{t.books.loadingMore}</span>}
-              </div>
-            )}
+              <label className="bk-sort">
+                <span className="bk-sort-label">{t.projects.sortBy}</span>
+                <select className="bk-sort-select" value={sortBy} onChange={(e) => setSortBy(e.target.value as SortBy)}>
+                  <option value="date">{t.books.sortDate}</option>
+                  <option value="title">{t.books.sortTitle}</option>
+                  <option value="author">{t.books.sortAuthor}</option>
+                </select>
+              </label>
+            </div>
+
+            {/* Khối nội dung phải giữ animation (transform → stacking context): khối giấy
+                sau bìa (::after z-index -1) cần một stacking context gần nhất không có nền. */}
+            <div key={`${libraryFilter}-${yearFilter ?? ''}-${tagFilter ?? ''}`} className="bk-content">
+              {books.length === 0 ? (
+                <div className="bk-empty">
+                  <p>{emptyText}</p>
+                  {!searchQuery && (
+                    <button type="button" className="bk-btn-primary" onClick={() => setShowAddModal(true)}>
+                      <IconPlus size={15} />
+                      {t.books.addBook}
+                    </button>
+                  )}
+                </div>
+              ) : groupByYear ? (
+                grouped.map(([year, list]) => (
+                  <section key={year} className="bk-year">
+                    <div className="bk-year-head">
+                      <h2 className="bk-year-num">{year}</h2>
+                      <span className="bk-year-count">{t.books.booksCount(list.length)}</span>
+                    </div>
+                    {renderShelf(list)}
+                  </section>
+                ))
+              ) : (
+                renderShelf(flatList)
+              )}
+              {hasMoreBooks && (
+                <div ref={loadMoreSentinelRef} className="bk-load-more">
+                  {loadingMore && <span>{t.books.loadingMore}</span>}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
