@@ -91,7 +91,7 @@ export const createUiSlice: StateCreator<AppState, [], [], UiSlice> = (set, get)
   setCalendarOpenDate: (date) => set({ calendarOpenDate: date }),
 
   openHeatmapWeekTop: () => {
-    // Mục Tuần của Heatmap chỉ hiện ở năm hiện tại.
+    // Tuần này chỉ có ở năm hiện tại (năm cũ mở ở tuần cuối năm).
     const year = new Date().getFullYear();
     if (get().selectedYear !== year) get().setSelectedYear(year);
     set({ heatmapScrollTarget: 'weekTop', activeTab: 'heatmap' });

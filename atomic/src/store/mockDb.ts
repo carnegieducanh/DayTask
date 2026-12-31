@@ -410,9 +410,13 @@ export function dbGetCalendarTasks(startDate: string, endDate: string): Task[] {
 }
 
 export function dbGetHeatmap(year: number): DayActivity[] {
+  return dbGetDayActivity(`${year}-01-01`, `${year}-12-31`);
+}
+
+export function dbGetDayActivity(start: string, end: string): DayActivity[] {
   const map = new Map<string, number>();
   for (const t of mockTasks) {
-    if (t.is_done && t.date.startsWith(String(year))) {
+    if (t.is_done && t.date >= start && t.date <= end) {
       map.set(t.date, (map.get(t.date) ?? 0) + 1);
     }
   }
@@ -598,6 +602,11 @@ export function dbSetTaskTags(taskId: number, tagIds: number[]): void {
   } else {
     mockTaskTags[taskId] = [...tagIds];
   }
+}
+
+/** Các ngày có task xong tới hết `end`, tăng dần */
+export function dbGetDoneDates(end: string): string[] {
+  return [...new Set(mockTasks.filter((t) => t.is_done && t.date <= end).map((t) => t.date))].sort();
 }
 
 export function dbGetStreak(): number {

@@ -9,7 +9,7 @@ interface Props {
   emptyText: string;
 }
 
-// "Thời gian cho mục tiêu năm" trong kỳ (tuần / tháng): bao nhiêu phần giờ làm (hoặc số task
+// "Thời gian cho mục tiêu năm" trong năm đang xem: bao nhiêu phần giờ làm (hoặc số task
 // xong, ở chế độ Task) thuộc về mục tiêu năm, và chia cho từng mục tiêu ra sao.
 // Dải chồng màu dưới con số: mỗi mục tiêu một đoạn theo màu danh mục, phần còn lại là việc khác.
 export default function GoalShareBlock({ share, mode, emptyText }: Props) {

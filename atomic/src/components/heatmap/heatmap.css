@@ -303,7 +303,10 @@
   white-space: nowrap;
 }
 
+/* overflow: hidden cắt mất đuôi chữ g, p và dấu nặng (line-height 1.1) → nới vùng cắt xuống dưới, bù lại bằng margin âm */
 .hv-figure-text {
+  padding-bottom: 0.2em;
+  margin-bottom: -0.2em;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -428,7 +431,7 @@
   border-radius: 2px;
 }
 
-/* ── Year charts: 12 cột mảnh trên một đường đáy ── */
+/* ── Biểu đồ cột mảnh trên một đường đáy (Giờ vàng + 2 biểu đồ năm; số cột đặt inline) ── */
 .hv-charts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -437,7 +440,6 @@
 
 .hv-chart {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
 }
 
 .hv-chart-col {
@@ -749,7 +751,7 @@
   opacity: 0.35;
 }
 
-/* ── Thời gian cho mục tiêu năm (GoalShareBlock, mục Tuần + Tháng) ──
+/* ── Thời gian cho mục tiêu năm (GoalShareBlock, mục Năm) ──
    Trái: % giờ làm thuộc mục tiêu + dải chồng màu (mỗi mục tiêu một đoạn theo màu danh mục,
    phần trống = việc khác). Phải: từng mục tiêu, thanh dài theo phần của tổng giờ. */
 .hv-goalshare {
@@ -799,6 +801,71 @@
 /* Tên mục tiêu dài hơn tên tag → cột tên rộng hơn */
 .hv-goalshare-row {
   grid-template-columns: minmax(0, 13rem) minmax(0, 1fr) 6.25rem;
+}
+
+/* ── Mọi danh mục / tag của cả năm (YearBreakdown, mục Năm) ──
+   Tối đa 2 cột báo, đọc hết cột trái rồi sang phải; cột hẹp hơn 27rem (không đủ chỗ cho
+   thanh + 3 con số) thì trình duyệt tự gộp về 1 cột. */
+.hv-yearstats {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Danh mục + tag nhiều nhất năm: chung 1 hàng, 2 cột bằng nhau nên kẻ dọc nằm đúng giữa trang */
+.hv-figures.hv-yeartops {
+  grid-template-columns: repeat(2, minmax(0, 24rem));
+  justify-content: center;
+}
+.hv-figures.hv-yeartops > .hv-figure {
+  align-items: center;
+  padding: 0 1.25rem;
+  text-align: center;
+}
+.hv-figures.hv-yeartops > .hv-figure + .hv-figure {
+  border-left: 1px solid var(--hv-rule);
+}
+.hv-figures.hv-yeartops > .hv-figure:only-child {
+  grid-column: 1 / -1;
+}
+.hv-yeartops .hv-figure-value,
+.hv-yeartops .hv-figure-num {
+  max-width: 100%;
+}
+
+.hv-yearstats-head {
+  border-bottom: 1px solid var(--hv-rule);
+}
+.hv-yearstats-head .hv-label {
+  display: block;
+  padding-bottom: 0.625rem;
+}
+
+.hv-yearstats-list {
+  columns: 27rem 2;
+  column-gap: 3rem;
+}
+
+.hv-yearstats-row {
+  grid-template-columns: 7.5rem minmax(0, 1fr) 4.75rem 4.25rem 3rem;
+  padding: 0.35rem 0;
+  break-inside: avoid;
+}
+
+.hv-yearstats-num {
+  text-align: right;
+  white-space: nowrap;
+  font-family: var(--hv-serif);
+  font-style: italic;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--hv-muted);
+}
+/* Số cùng thước đo với thứ tự + độ dài thanh */
+.hv-yearstats-num.is-main {
+  font-style: normal;
+  font-size: 0.84rem;
+  color: var(--hv-ink);
 }
 
 /* ── Giờ vàng (GoldenHoursSection) ── */

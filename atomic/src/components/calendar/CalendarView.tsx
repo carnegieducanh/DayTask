@@ -27,6 +27,7 @@ import YearView from "./YearView";
 import CalendarFilterSidebar from "./CalendarFilterSidebar";
 import { useSmoothScroll } from "../../hooks/useSmoothScroll";
 import { useTagColor } from "../../hooks/useTagColor";
+import { calendarLoadRange } from "../../utils/calendarRange";
 import MiniCalendar from "../today/MiniCalendar";
 import VocabWidget from "../today/VocabWidget";
 import DayStatsSection from "./DayStatsSection";
@@ -160,7 +161,8 @@ export default function CalendarView() {
   useEffect(() => {
     const year = currentDate.getFullYear();
     if (year !== loadedYear) {
-      loadCalendarTasks(`${year}-01-01`, `${year}-12-31`);
+      const { startDate, endDate } = calendarLoadRange(year);
+      loadCalendarTasks(startDate, endDate);
       setLoadedYear(year);
     }
   }, [currentDate, loadedYear, loadCalendarTasks]);

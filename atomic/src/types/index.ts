@@ -157,14 +157,15 @@ export interface CategoryStat {
   minutes: number;
 }
 
+// scheduled = mẫu số của tỷ lệ hoàn thành (xem countsForRate trong heatmapSlice)
 export interface MonthStat {
   month: number;
-  created: number;
+  scheduled: number;
   done: number;
 }
 
 export interface MonthSummary {
-  created: number;
+  scheduled: number;
   done: number;
   minutes: number;
 }

@@ -1,19 +1,38 @@
 import type { StateCreator } from 'zustand';
 import type Database from '@tauri-apps/plugin-sql';
-import { format, subDays } from 'date-fns';
+import { endOfMonth, format, startOfMonth, subDays, subMonths } from 'date-fns';
 import type { Category, DayActivity, DayDuration, TagStat, CategoryStat, MonthStat, MonthSummary, GoalShare, ScheduledSlot } from '../../types';
-import { isTauri, dbGetHeatmap, dbGetStreak, dbGetDoneTaskRows, dbGetScheduledSlots } from '../mockDb';
+import { isTauri, dbGetHeatmap, dbGetDayActivity, dbGetDoneDates, dbGetStreak, dbGetDoneTaskRows, dbGetScheduledSlots } from '../mockDb';
 import { computeGoalShare, EMPTY_GOAL_SHARE, type DoneTaskRow } from '../../utils/goalTime';
 import { computeGoldenHours, GOLDEN_LOOKBACK_DAYS, type GoldenHours } from '../../utils/goldenHours';
+import { longestStreakSince } from '../../utils/streak';
 import { getDb } from '../db';
 import type { AppState } from '../appStore';
 
-const EMPTY_MONTH_SUMMARY: MonthSummary = { created: 0, done: 0, minutes: 0 };
+const EMPTY_MONTH_SUMMARY: MonthSummary = { scheduled: 0, done: 0, minutes: 0 };
+
+// Task được tính vào mẫu số của tỷ lệ hoàn thành: đã xong, hoặc đã lên timeline mà ngày đã tới.
+// Bản lặp còn nằm trong khay Day view là "thực đơn" chứ không phải việc bị bỏ → không tính.
+const countsForRate = (todayParam: string) => `(
+       tasks.is_done = 1 OR (tasks.date <= ${todayParam} AND EXISTS (
+         SELECT 1 FROM task_time_entries e WHERE e.task_id = tasks.id AND e.date = tasks.date
+       ))
+     )`;
+
+const todayStr = () => format(new Date(), 'yyyy-MM-dd');
+
+async function queryDayActivity(db: Database, startDate: string, endDate: string): Promise<DayActivity[]> {
+  return db.select<DayActivity[]>(
+    `SELECT date, COUNT(*) as count FROM tasks WHERE is_done = 1 AND date >= $1 AND date <= $2 GROUP BY date`,
+    [startDate, endDate]
+  );
+}
 
 async function queryMonthSummary(db: Database, startDate: string, endDate: string): Promise<MonthSummary> {
-  const taskRows = await db.select<{ created: number; done: number }[]>(
-    `SELECT COUNT(*) as created, COALESCE(SUM(is_done), 0) as done FROM tasks WHERE date >= $1 AND date <= $2`,
-    [startDate, endDate]
+  const taskRows = await db.select<{ scheduled: number; done: number }[]>(
+    `SELECT COUNT(*) as scheduled, COALESCE(SUM(is_done), 0) as done FROM tasks
+     WHERE date >= $1 AND date <= $2 AND ${countsForRate('$3')}`,
+    [startDate, endDate, todayStr()]
   );
   const minuteRows = await db.select<{ minutes: number }[]>(
     `SELECT COALESCE(SUM(
@@ -28,7 +47,7 @@ async function queryMonthSummary(db: Database, startDate: string, endDate: strin
     [startDate, endDate]
   );
   return {
-    created: taskRows[0]?.created ?? 0,
+    scheduled: taskRows[0]?.scheduled ?? 0,
     done: taskRows[0]?.done ?? 0,
     minutes: minuteRows[0]?.minutes ?? 0,
   };
@@ -36,14 +55,15 @@ async function queryMonthSummary(db: Database, startDate: string, endDate: strin
 
 type SortBy = 'tasks' | 'minutes';
 
-// Mọi task đã xong trong kỳ + mục tiêu nó thuộc về (LEFT JOIN: mục tiêu đã xoá → coi như không thuộc)
+// Mọi task đã xong trong kỳ + mục tiêu nó thuộc về (LEFT JOIN: mục tiêu đã xoá → coi như không thuộc).
+// Lấy khung giờ theo kỳ như queryCategoryStats, để tổng giờ ở đây khớp tổng giờ làm của kỳ.
 async function queryGoalShare(db: Database, startDate: string, endDate: string): Promise<GoalShare> {
   const rows = await db.select<DoneTaskRow[]>(
     `SELECT t.id as task_id, g.id as goal_id, g.title as goal_title, g.category as goal_category,
        tte.start_time, tte.end_time
      FROM tasks t
      LEFT JOIN goals g ON g.id = t.goal_id
-     LEFT JOIN task_time_entries tte ON tte.task_id = t.id AND tte.date = t.date
+     LEFT JOIN task_time_entries tte ON tte.task_id = t.id AND tte.date >= $1 AND tte.date <= $2
      WHERE t.date >= $1 AND t.date <= $2 AND t.is_done = 1`,
     [startDate, endDate]
   );
@@ -108,6 +128,8 @@ async function queryTagStats(db: Database, startDate: string, endDate: string, s
 
 export interface HeatmapSlice {
   heatmap: DayActivity[];
+  /** 3 tháng gần nhất cho heatmap nhỏ ở Today — theo khoảng ngày, không theo năm (tháng 1 còn cần T11, T12 năm trước) */
+  recentActivity: DayActivity[];
   heatmapDurations: DayDuration[];
   heatmapMonthStats: MonthStat[];
   heatmapTopTagHours: { id: number; name: string; category: Category | null; minutes: number } | null;
@@ -136,7 +158,10 @@ export interface HeatmapSlice {
   loadHeatmapDurations: (year: number) => Promise<void>;
   loadHeatmapMonthStats: (year: number) => Promise<void>;
   loadHeatmapTopTagHours: (yearMonthPrefix: string) => Promise<void>;
+  loadRecentActivity: () => Promise<void>;
   getStreak: () => Promise<number>;
+  /** Chuỗi ngày dài nhất đạt được trong năm, đếm cả phần chuỗi kéo từ năm trước sang */
+  getLongestStreak: (year: number) => Promise<number>;
 
   loadHeatmapWeekCategoryStats: (startDate: string, endDate: string, sortBy: SortBy) => Promise<void>;
   loadHeatmapWeekCategoryStatsPrev: (startDate: string, endDate: string, sortBy: SortBy) => Promise<void>;
@@ -153,11 +178,11 @@ export interface HeatmapSlice {
   loadHeatmapMonthSummary: (startDate: string, endDate: string) => Promise<void>;
   loadHeatmapMonthSummaryPrev: (startDate: string, endDate: string) => Promise<void>;
 
-  // Thời gian cho mục tiêu năm trong tuần / tháng đang xem
-  heatmapWeekGoalShare: GoalShare;
-  heatmapMonthGoalShare: GoalShare;
-  loadHeatmapWeekGoalShare: (startDate: string, endDate: string) => Promise<void>;
-  loadHeatmapMonthGoalShare: (startDate: string, endDate: string) => Promise<void>;
+  // Mục Năm: toàn bộ danh mục, tag và thời gian cho mục tiêu của năm đang xem
+  heatmapYearCategoryStats: CategoryStat[];
+  heatmapYearTagStats: TagStat[];
+  heatmapYearGoalShare: GoalShare;
+  loadHeatmapYearBreakdown: (year: number) => Promise<void>;
 
   // Giờ vàng: GOLDEN_LOOKBACK_DAYS ngày tới hết hôm qua (hôm nay chưa xong nên không tính)
   goldenHours: GoldenHours | null;
@@ -166,11 +191,13 @@ export interface HeatmapSlice {
 }
 
 export const createHeatmapSlice: StateCreator<AppState, [], [], HeatmapSlice> = (set, get) => ({
-  heatmapWeekGoalShare: EMPTY_GOAL_SHARE,
-  heatmapMonthGoalShare: EMPTY_GOAL_SHARE,
+  heatmapYearCategoryStats: [],
+  heatmapYearTagStats: [],
+  heatmapYearGoalShare: EMPTY_GOAL_SHARE,
   goldenHours: null,
 
   heatmap: [],
+  recentActivity: [],
   heatmapDurations: [],
   heatmapMonthStats: [],
   heatmapTopTagHours: null,
@@ -202,6 +229,14 @@ export const createHeatmapSlice: StateCreator<AppState, [], [], HeatmapSlice> = 
     set({ heatmap: rows });
   },
 
+  loadRecentActivity: async () => {
+    const now = new Date();
+    const from = format(startOfMonth(subMonths(now, 2)), 'yyyy-MM-dd');
+    const to = format(endOfMonth(now), 'yyyy-MM-dd');
+    if (!isTauri()) { set({ recentActivity: dbGetDayActivity(from, to) }); return; }
+    set({ recentActivity: await queryDayActivity(await getDb(), from, to) });
+  },
+
   loadHeatmapDurations: async (year) => {
     if (!isTauri()) { set({ heatmapDurations: [] }); return; }
     const db = await getDb();
@@ -226,13 +261,13 @@ export const createHeatmapSlice: StateCreator<AppState, [], [], HeatmapSlice> = 
     const rows = await db.select<MonthStat[]>(
       `SELECT
          CAST(SUBSTR(date, 6, 2) AS INTEGER) as month,
-         COUNT(*) as created,
+         COUNT(*) as scheduled,
          SUM(is_done) as done
        FROM tasks
-       WHERE date LIKE $1
+       WHERE date LIKE $1 AND ${countsForRate('$2')}
        GROUP BY month
        ORDER BY month`,
-      [`${year}-%`]
+      [`${year}-%`, todayStr()]
     );
     set({ heatmapMonthStats: rows });
   },
@@ -282,6 +317,18 @@ export const createHeatmapSlice: StateCreator<AppState, [], [], HeatmapSlice> = 
     return streak;
   },
 
+  getLongestStreak: async (year) => {
+    const from = `${year}-01-01`;
+    const to = `${year}-12-31`;
+    if (!isTauri()) return longestStreakSince(dbGetDoneDates(to), from);
+    const db = await getDb();
+    const rows = await db.select<{ date: string }[]>(
+      `SELECT DISTINCT date FROM tasks WHERE is_done = 1 AND date <= $1 ORDER BY date`,
+      [to]
+    );
+    return longestStreakSince(rows.map((r) => r.date), from);
+  },
+
   loadHeatmapWeekCategoryStats: async (startDate, endDate, sortBy) => {
     if (!isTauri()) { set({ heatmapWeekCategoryStats: [] }); return; }
     const db = await getDb();
@@ -327,11 +374,7 @@ export const createHeatmapSlice: StateCreator<AppState, [], [], HeatmapSlice> = 
   loadHeatmapWeekDayActivity: async (startDate, endDate) => {
     if (!isTauri()) { set({ heatmapWeekDayActivity: [] }); return; }
     const db = await getDb();
-    const rows = await db.select<DayActivity[]>(
-      `SELECT date, COUNT(*) as count FROM tasks WHERE is_done = 1 AND date >= $1 AND date <= $2 GROUP BY date`,
-      [startDate, endDate]
-    );
-    set({ heatmapWeekDayActivity: rows });
+    set({ heatmapWeekDayActivity: await queryDayActivity(db, startDate, endDate) });
   },
   loadHeatmapWeekDayDurations: async (startDate, endDate) => {
     if (!isTauri()) { set({ heatmapWeekDayDurations: [] }); return; }
@@ -363,13 +406,21 @@ export const createHeatmapSlice: StateCreator<AppState, [], [], HeatmapSlice> = 
     set({ heatmapMonthSummaryPrev: await queryMonthSummary(db, startDate, endDate) });
   },
 
-  loadHeatmapWeekGoalShare: async (startDate, endDate) => {
-    if (!isTauri()) { set({ heatmapWeekGoalShare: computeGoalShare(dbGetDoneTaskRows(startDate, endDate)) }); return; }
-    set({ heatmapWeekGoalShare: await queryGoalShare(await getDb(), startDate, endDate) });
-  },
-  loadHeatmapMonthGoalShare: async (startDate, endDate) => {
-    if (!isTauri()) { set({ heatmapMonthGoalShare: computeGoalShare(dbGetDoneTaskRows(startDate, endDate)) }); return; }
-    set({ heatmapMonthGoalShare: await queryGoalShare(await getDb(), startDate, endDate) });
+  loadHeatmapYearBreakdown: async (year) => {
+    const from = `${year}-01-01`;
+    const to = `${year}-12-31`;
+    if (!isTauri()) {
+      set({ heatmapYearCategoryStats: [], heatmapYearTagStats: [], heatmapYearGoalShare: computeGoalShare(dbGetDoneTaskRows(from, to)) });
+      return;
+    }
+    const db = await getDb();
+    const [categories, tags, goalShare] = await Promise.all([
+      queryCategoryStats(db, from, to, 'minutes'),
+      queryTagStats(db, from, to, 'minutes'),
+      queryGoalShare(db, from, to),
+    ]);
+    if (get().selectedYear !== year) return; // đã bấm sang năm khác trong lúc chờ
+    set({ heatmapYearCategoryStats: categories, heatmapYearTagStats: tags, heatmapYearGoalShare: goalShare });
   },
 
   loadGoldenHours: async (force = false) => {

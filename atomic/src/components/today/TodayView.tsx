@@ -31,8 +31,8 @@ export default function TodayView() {
   const {
     tasks,
     selectedDate,
-    heatmap,
-    loadHeatmap,
+    recentActivity,
+    loadRecentActivity,
     language,
     getStreak,
     setReminderPopup,
@@ -51,7 +51,7 @@ export default function TodayView() {
   }, [tasks]);
 
   useEffect(() => {
-    loadHeatmap(new Date().getFullYear());
+    loadRecentActivity();
   }, []);
 
   // Demo: show reminder popup once on browser (not Tauri)
@@ -193,7 +193,7 @@ export default function TodayView() {
               </div>
               <div className="today-activity">
                 <span className="today-eyebrow">{t.today.activityTitle}</span>
-                <MiniHeatmap data={heatmap} />
+                <MiniHeatmap data={recentActivity} />
               </div>
             </div>
           </div>

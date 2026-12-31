@@ -10,6 +10,7 @@ import { getDb } from '../db';
 import { DEFAULT_CATEGORY_COLORS } from './taskSlice';
 import { quartersToDb, quartersFromDb } from '../../utils/quarterUtils';
 import { upgradeLegacyColor } from '../../utils/colorPalette';
+import { calendarLoadRange } from '../../utils/calendarRange';
 import type { AppState } from '../appStore';
 
 type JournalEntryRow = { id: number; date: string; type: string; items: string; created_at: string; updated_at: string };
@@ -481,13 +482,14 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (_set,
     // Chỉ khôi phục ngày sinh khi backup có ghi field này (backup cũ không có → giữ nguyên)
     if (typeof data.birthDate === 'string' && data.birthDate) get().setBirthDate(data.birthDate);
 
-    const year = new Date().getFullYear();
+    const calendarRange = calendarLoadRange(new Date().getFullYear());
     await get().loadTasks(get().selectedDate);
     await get().loadGoals(get().selectedYear);
     await get().loadHeatmap(get().selectedYear);
+    await get().loadRecentActivity();
     await get().loadCategoryColors();
     await get().loadTags();
-    await get().loadCalendarTasks(`${year}-01-01`, `${year}-12-31`);
+    await get().loadCalendarTasks(calendarRange.startDate, calendarRange.endDate);
   },
 
   resetAllData: async () => {
@@ -508,12 +510,13 @@ export const createDataSlice: StateCreator<AppState, [], [], DataSlice> = (_set,
       await db.execute('DELETE FROM category_colors');
       await db.execute('DELETE FROM tags');
     }
-    const year = new Date().getFullYear();
+    const calendarRange = calendarLoadRange(new Date().getFullYear());
     await get().loadTasks(get().selectedDate);
     await get().loadGoals(get().selectedYear);
     await get().loadHeatmap(get().selectedYear);
+    await get().loadRecentActivity();
     await get().loadCategoryColors();
     await get().loadTags();
-    await get().loadCalendarTasks(`${year}-01-01`, `${year}-12-31`);
+    await get().loadCalendarTasks(calendarRange.startDate, calendarRange.endDate);
   },
 });

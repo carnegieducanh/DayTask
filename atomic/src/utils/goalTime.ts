@@ -60,18 +60,21 @@ export interface DoneTaskRow {
 
 export function computeGoalShare(rows: DoneTaskRow[]): GoalShare {
   const byGoal = new Map<number, GoalShare['goals'][number]>();
+  const seen = new Set<number>(); // task có nhiều khung giờ ra nhiều dòng → chỉ đếm 1 task
   let totalMinutes = 0;
   for (const r of rows) {
+    const firstRow = !seen.has(r.task_id);
+    seen.add(r.task_id);
     const mins = entryMinutes(r.start_time, r.end_time);
     totalMinutes += mins;
     if (r.goal_id == null || r.goal_title == null || r.goal_category == null) continue;
     const g = byGoal.get(r.goal_id) ?? { goal_id: r.goal_id, title: r.goal_title, category: r.goal_category, tasks: 0, minutes: 0 };
-    g.tasks += 1;
+    if (firstRow) g.tasks += 1;
     g.minutes += mins;
     byGoal.set(r.goal_id, g);
   }
   return {
-    totalTasks: rows.length,
+    totalTasks: seen.size,
     totalMinutes,
     goals: [...byGoal.values()].sort((a, b) => b.minutes - a.minutes || b.tasks - a.tasks),
   };

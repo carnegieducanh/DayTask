@@ -11,8 +11,9 @@ import type { Category, CategoryStat, TagStat } from '../../types';
 import HeatmapGrid from './HeatmapGrid';
 import TopStatsSection, { type StatItem } from './TopStatsSection';
 import GoalShareBlock from './GoalShareBlock';
+import YearBreakdown from './YearBreakdown';
 import GoldenHoursSection from './GoldenHoursSection';
-import { fmtMinutes, fmtHoursFloat, fmtDateRange } from './heatmapFormat';
+import { fmtMinutes, fmtHoursFloat, fmtDateRange, compareStats } from './heatmapFormat';
 
 // ── Small presentational pieces ─────────────────────────────────────────────
 
@@ -79,7 +80,7 @@ function MonthChart({
   activeIdx: number | null;
 }) {
   return (
-    <div className="hv-chart">
+    <div className="hv-chart" style={{ gridTemplateColumns: 'repeat(12, minmax(0, 1fr))' }}>
       {bars.map((b, i) => (
         <div key={i} className="hv-chart-col" title={b.title}>
           <div className="hv-chart-track">
@@ -142,17 +143,19 @@ export default function HeatmapView() {
     loadHeatmapWeekCategoryStats, loadHeatmapWeekCategoryStatsPrev, loadHeatmapWeekTagStats, loadHeatmapWeekTagStatsPrev,
     loadHeatmapMonthCategoryStats, loadHeatmapMonthCategoryStatsPrev, loadHeatmapMonthTagStats, loadHeatmapMonthTagStatsPrev,
     loadHeatmapWeekDayActivity, loadHeatmapWeekDayDurations, loadHeatmapMonthSummary, loadHeatmapMonthSummaryPrev,
-    getStreak,
-    heatmapWeekGoalShare, heatmapMonthGoalShare, loadHeatmapWeekGoalShare, loadHeatmapMonthGoalShare,
+    getStreak, getLongestStreak,
+    heatmapYearCategoryStats, heatmapYearTagStats, heatmapYearGoalShare, loadHeatmapYearBreakdown,
     goldenHours, loadGoldenHours,
     language, categoryColors,
   } = useAppStore();
   const [streak, setStreak] = useState(0);
+  const [yearLongestStreak, setYearLongestStreak] = useState(0);
   const [heatmapMode, setHeatmapMode] = useState<'count' | 'hours'>('hours');
   const [weekCompare, setWeekCompare] = useState(false);
   const [monthCompare, setMonthCompare] = useState(false);
-  const [weekOffset, setWeekOffset] = useState(0); // 0 = current week, -1 = last week, ...
-  const [monthOffset, setMonthOffset] = useState(0); // 0 = current month, -1 = last month, ...
+  // Tính từ mốc của năm đang xem (periodAnchor): 0 = tuần/tháng này, hoặc tuần/tháng cuối của năm cũ
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [monthOffset, setMonthOffset] = useState(0);
   const contentRef = useRef<HTMLDivElement>(null);
   useSmoothScroll(contentRef);
   useScrollTarget(contentRef);
@@ -162,18 +165,38 @@ export default function HeatmapView() {
     loadHeatmap(selectedYear);
     loadHeatmapDurations(selectedYear);
     loadHeatmapMonthStats(selectedYear);
+    loadHeatmapYearBreakdown(selectedYear);
     getStreak().then(setStreak);
+    let stale = false;
+    getLongestStreak(selectedYear).then((n) => { if (!stale) setYearLongestStreak(n); });
+    return () => { stale = true; };
   }, [selectedYear]);
+
+  const thisYear = new Date().getFullYear();
+  const isCurrentYear = selectedYear === thisYear;
+  const hasPeriods = selectedYear <= thisYear; // năm chưa tới thì chưa có tuần/tháng nào để xem
+
+  // Mốc của mục Tuần/Tháng: năm nay → hôm nay, năm cũ → ngày cuối năm đó
+  const periodAnchor = useMemo(
+    () => (selectedYear < thisYear ? new Date(selectedYear, 11, 31) : new Date()),
+    [selectedYear, thisYear]
+  );
+
+  const changeYear = (year: number) => {
+    setSelectedYear(year);
+    setWeekOffset(0);
+    setMonthOffset(0);
+  };
 
   // Giờ vàng: 90 ngày gần nhất tới hôm qua, không theo năm đang xem — tính lại mỗi lần mở tab
   useEffect(() => {
     loadGoldenHours(true);
   }, []);
 
-  // Week tier — navigable via weekOffset, independent of the year picker above.
+  // Week tier — navigable via weekOffset from the selected year's anchor.
   const weekStartDate = useMemo(
-    () => addWeeks(startOfWeek(new Date(), { weekStartsOn: 0 }), weekOffset),
-    [weekOffset]
+    () => addWeeks(startOfWeek(periodAnchor, { weekStartsOn: 0 }), weekOffset),
+    [periodAnchor, weekOffset]
   );
   const weekEndDate = useMemo(() => endOfWeek(weekStartDate, { weekStartsOn: 0 }), [weekStartDate]);
 
@@ -189,13 +212,12 @@ export default function HeatmapView() {
     loadHeatmapWeekTagStatsPrev(prevWeekStart, prevWeekEnd, sortBy);
     loadHeatmapWeekDayActivity(weekStart, weekEnd);
     loadHeatmapWeekDayDurations(weekStart, weekEnd);
-    loadHeatmapWeekGoalShare(weekStart, weekEnd);
   }, [heatmapMode, weekStartDate, weekEndDate]);
 
-  // Month tier — navigable via monthOffset, independent of the year picker above.
+  // Month tier — navigable via monthOffset from the selected year's anchor.
   const monthStartDate = useMemo(
-    () => addMonths(startOfMonth(new Date()), monthOffset),
-    [monthOffset]
+    () => addMonths(startOfMonth(periodAnchor), monthOffset),
+    [periodAnchor, monthOffset]
   );
   const monthEndDate = useMemo(() => endOfMonth(monthStartDate), [monthStartDate]);
 
@@ -213,13 +235,10 @@ export default function HeatmapView() {
     loadHeatmapMonthTagStatsPrev(prevMonthStart, prevMonthEnd, sortBy);
     loadHeatmapMonthSummary(monthStart, monthEnd);
     loadHeatmapMonthSummaryPrev(prevMonthStart, prevMonthEnd);
-    loadHeatmapMonthGoalShare(monthStart, monthEnd);
     loadHeatmapTopTagHours(`${format(monthStartDate, 'yyyy-MM')}-`);
   }, [heatmapMode, monthStartDate, monthEndDate]);
 
-  const isCurrentYear = selectedYear === new Date().getFullYear();
   const currentMonth = new Date().getMonth(); // 0-indexed
-  const activeMonthIdx = isCurrentYear ? currentMonth : null;
 
   // ── Basic aggregates ──────────────────────────────────────────────────────
   const totalDone    = heatmap.reduce((s, d) => s + d.count, 0);
@@ -253,12 +272,12 @@ export default function HeatmapView() {
 
   // ── Full 12-month stats array (completion trend) ──────────────────────────
   const monthStatsArray = useMemo(() => {
-    const arr = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, created: 0, done: 0 }));
+    const arr = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, scheduled: 0, done: 0 }));
     heatmapMonthStats.forEach((s) => { arr[s.month - 1] = s; });
     return arr;
   }, [heatmapMonthStats]);
 
-  // ── This month / prev month comparison (independent of selectedYear — see monthOffset effect above) ──
+  // ── This month / prev month comparison (fetched by date range — see monthOffset effect above) ──
   const thisMonthStat = heatmapMonthSummary;
   const prevMonthStat = heatmapMonthSummaryPrev;
   const thisMonthMinutes = heatmapMonthSummary.minutes;
@@ -267,8 +286,8 @@ export default function HeatmapView() {
   const tasksDelta    = thisMonthStat.done - prevMonthStat.done;
   const minutesDelta  = thisMonthMinutes - prevMonthMinutes;
 
-  const thisMonthRate = thisMonthStat.created > 0
-    ? Math.round((thisMonthStat.done / thisMonthStat.created) * 100)
+  const thisMonthRate = thisMonthStat.scheduled > 0
+    ? Math.round((thisMonthStat.done / thisMonthStat.scheduled) * 100)
     : null;
 
   // ── Weekly summary strip ──────────────────────────────────────────────────
@@ -298,25 +317,21 @@ export default function HeatmapView() {
 
   // TopStatsSection titles fall back to plain "This Week"/"This Month" only when
   // sitting on the current period — once navigated, show the actual range instead.
-  const weekPeriodTitle  = weekOffset === 0 ? t.heatmap.weeklySummary : weekRangeLabel;
-  const weekPeriodPrev   = weekOffset === 0 ? t.heatmap.prevWeek : prevWeekRangeLabel;
-  const monthPeriodTitle = monthOffset === 0 ? t.heatmap.thisMonth : monthRangeLabel;
-  const monthPeriodPrev  = monthOffset === 0 ? t.heatmap.prevMonth : prevMonthRangeLabel;
+  const onThisWeek  = isCurrentYear && weekOffset === 0;
+  const onThisMonth = isCurrentYear && monthOffset === 0;
+  const weekPeriodTitle  = onThisWeek ? t.heatmap.weeklySummary : weekRangeLabel;
+  const weekPeriodPrev   = onThisWeek ? t.heatmap.prevWeek : prevWeekRangeLabel;
+  const monthPeriodTitle = onThisMonth ? t.heatmap.thisMonth : monthRangeLabel;
+  const monthPeriodPrev  = onThisMonth ? t.heatmap.prevMonth : prevMonthRangeLabel;
+  const byHours = heatmapMode === 'hours';
+  const weekCategoriesLabel  = !onThisWeek ? t.heatmap.topCategoriesPast : byHours ? t.heatmap.topCategoriesHours : t.heatmap.topCategories;
+  const weekTagsLabel        = !onThisWeek ? t.heatmap.topTagsPast : byHours ? t.heatmap.topHours : t.heatmap.topTags;
+  const monthCategoriesLabel = !onThisMonth ? t.heatmap.topCategoriesPast : byHours ? t.heatmap.topCategoriesMonthHours : t.heatmap.topCategoriesMonth;
+  const monthTagsLabel       = !onThisMonth ? t.heatmap.topTagsPast : byHours ? t.heatmap.topHoursMonth : t.heatmap.topTagsMonth;
 
   // ── Record helpers ────────────────────────────────────────────────────────
-  const longestStreak = useMemo(() => {
-    if (heatmap.length === 0) return 0;
-    const dates = heatmap.map((d) => d.date).sort();
-    let longest = 1, current = 1;
-    for (let i = 1; i < dates.length; i++) {
-      const prev = new Date(dates[i - 1] + 'T00:00:00');
-      const curr = new Date(dates[i]     + 'T00:00:00');
-      const diff = Math.round((curr.getTime() - prev.getTime()) / 86400000);
-      if (diff === 1) { current++; if (current > longest) longest = current; }
-      else current = 1;
-    }
-    return longest;
-  }, [heatmap]);
+  // Đầu năm, hôm nay chưa xong việc nào thì chuỗi đang chạy vẫn còn → không được nhỏ hơn nó
+  const longestStreak = isCurrentYear ? Math.max(yearLongestStreak, streak) : yearLongestStreak;
 
   const mostActiveDay = useMemo(() => {
     if (heatmap.length === 0) return null;
@@ -327,6 +342,22 @@ export default function HeatmapView() {
     const max = Math.max(...monthlyTotals);
     return max === 0 ? null : monthlyTotals.indexOf(max);
   }, [monthlyTotals]);
+
+  // So bằng tỷ lệ thật (không làm tròn); bằng nhau thì lấy tháng xong nhiều task hơn
+  const bestRateMonthIdx = useMemo(() => {
+    let best: number | null = null;
+    monthStatsArray.forEach((m, i) => {
+      if (m.done === 0) return;
+      const b = best === null ? null : monthStatsArray[best];
+      const diff = b ? m.done / m.scheduled - b.done / b.scheduled : 1;
+      if (diff > 0 || (diff === 0 && b && m.done > b.done)) best = i;
+    });
+    return best;
+  }, [monthStatsArray]);
+
+  // Cột được tô son ở 2 biểu đồ năm: năm nay → tháng hiện tại, năm khác → tháng tốt nhất của biểu đồ đó
+  const taskHighlightIdx = isCurrentYear ? currentMonth : bestMonthIdx;
+  const rateHighlightIdx = isCurrentYear ? currentMonth : bestRateMonthIdx;
 
   const avgPerDay = activeDays > 0 ? (totalDone / activeDays).toFixed(1) : '0';
 
@@ -358,17 +389,30 @@ export default function HeatmapView() {
   const monthTagsList           = useMemo(() => heatmapMonthTagStats.map(mapTag), [heatmapMonthTagStats, tagColorOf, categoryColors]);
   const monthTagsListPrev       = useMemo(() => heatmapMonthTagStatsPrev.map(mapTag), [heatmapMonthTagStatsPrev, tagColorOf, categoryColors]);
 
+  const yearCategoriesList = useMemo(() => heatmapYearCategoryStats.map(mapCategory), [heatmapYearCategoryStats, categoryColors, t]);
+  const yearTagsList       = useMemo(() => heatmapYearTagStats.map(mapTag), [heatmapYearTagStats, tagColorOf, categoryColors]);
+
+  // Danh mục / tag đứng đầu năm, theo thước đo đang chọn (Giờ hoặc Task)
+  const topOfYear = (list: StatItem[]): StatItem | null => {
+    const top = [...list].sort(compareStats(heatmapMode))[0];
+    return top && (byHours ? top.minutes : top.tasks) > 0 ? top : null;
+  };
+  const yearTops = [
+    { label: isCurrentYear ? t.heatmap.topCategoryThisYear : t.heatmap.topCategoryInYear(selectedYear), item: topOfYear(yearCategoriesList) },
+    { label: isCurrentYear ? t.heatmap.topTagThisYear : t.heatmap.topTagInYear(selectedYear), item: topOfYear(yearTagsList) },
+  ].flatMap(({ label, item }) => (item ? [{ label, item }] : []));
+
   // ── Year charts ───────────────────────────────────────────────────────────
   const taskBars = monthlyTotals.map((count, i) => ({
     pct: barPct(count, maxMonthly),
     title: `${t.heatmap.monthsShort[i]}: ${count}`,
   }));
 
-  const completionRates = monthStatsArray.map((m) => (m.created > 0 ? Math.round((m.done / m.created) * 100) : 0));
+  const completionRates = monthStatsArray.map((m) => (m.scheduled > 0 ? Math.round((m.done / m.scheduled) * 100) : 0));
   const maxCompletionRate = Math.max(...completionRates, 1);
   const completionBars = monthStatsArray.map((ms, i) => ({
     pct: barPct(completionRates[i], maxCompletionRate),
-    title: `${t.heatmap.monthsShort[i]}: ${completionRates[i]}% (${ms.done}/${ms.created})`,
+    title: `${t.heatmap.monthsShort[i]}: ${completionRates[i]}% (${ms.done}/${ms.scheduled})`,
   }));
 
   const deltaClass = (d: number) => (d > 0 ? ' up' : d < 0 ? ' down' : '');
@@ -385,7 +429,7 @@ export default function HeatmapView() {
               <div className="hv-year-nav">
                 <button
                   className="hv-round-btn"
-                  onClick={() => setSelectedYear(selectedYear - 1)}
+                  onClick={() => changeYear(selectedYear - 1)}
                   title={t.nav.prevYear}
                   aria-label={t.nav.prevYear}
                 >
@@ -393,7 +437,7 @@ export default function HeatmapView() {
                 </button>
                 <button
                   className="hv-round-btn"
-                  onClick={() => setSelectedYear(selectedYear + 1)}
+                  onClick={() => changeYear(selectedYear + 1)}
                   title={t.nav.nextYear}
                   aria-label={t.nav.nextYear}
                 >
@@ -419,10 +463,10 @@ export default function HeatmapView() {
           </div>
         </header>
 
-        {/* Tuần + Tháng lên đầu (chỉ có ở năm hiện tại), Năm xuống cuối — số La Mã theo thứ tự hiển thị */}
+        {/* Tuần + Tháng lên đầu (năm cũ mở ở tuần/tháng cuối năm), Năm xuống cuối — số La Mã theo thứ tự hiển thị */}
 
         {/* ═══════════════════════ I · TUẦN ═══════════════════════ */}
-        {isCurrentYear && (
+        {hasPeriods && (
           <section className="hv-section">
             <SectionHead num="I" title={t.heatmap.tierWeek}>
               <PeriodNav
@@ -461,15 +505,13 @@ export default function HeatmapView() {
               })}
             </div>
 
-            <GoalShareBlock share={heatmapWeekGoalShare} mode={heatmapMode} emptyText={t.heatmap.goalShareEmptyWeek} />
-
             <TopStatsSection
               title={weekPeriodTitle}
               mode={heatmapMode}
               compare={weekCompare}
               onCompareChange={setWeekCompare}
-              categoriesLabel={heatmapMode === 'hours' ? t.heatmap.topCategoriesHours : t.heatmap.topCategories}
-              tagsLabel={heatmapMode === 'hours' ? t.heatmap.topHours : t.heatmap.topTags}
+              categoriesLabel={weekCategoriesLabel}
+              tagsLabel={weekTagsLabel}
               categoriesCurrent={weekCategoriesList}
               categoriesPrev={weekCategoriesListPrev}
               tagsCurrent={weekTagsList}
@@ -481,7 +523,7 @@ export default function HeatmapView() {
         )}
 
         {/* ═══════════════════════ II · THÁNG ═══════════════════════ */}
-        {isCurrentYear && (
+        {hasPeriods && (
           <section className="hv-section">
             <SectionHead num="II" title={t.heatmap.tierMonth}>
               <PeriodNav
@@ -541,15 +583,13 @@ export default function HeatmapView() {
               )}
             </div>
 
-            <GoalShareBlock share={heatmapMonthGoalShare} mode={heatmapMode} emptyText={t.heatmap.goalShareEmptyMonth} />
-
             <TopStatsSection
               title={monthPeriodTitle}
               mode={heatmapMode}
               compare={monthCompare}
               onCompareChange={setMonthCompare}
-              categoriesLabel={heatmapMode === 'hours' ? t.heatmap.topCategoriesMonthHours : t.heatmap.topCategoriesMonth}
-              tagsLabel={heatmapMode === 'hours' ? t.heatmap.topHoursMonth : t.heatmap.topTagsMonth}
+              categoriesLabel={monthCategoriesLabel}
+              tagsLabel={monthTagsLabel}
               categoriesCurrent={monthCategoriesList}
               categoriesPrev={monthCategoriesListPrev}
               tagsCurrent={monthTagsList}
@@ -561,7 +601,7 @@ export default function HeatmapView() {
         )}
 
         {/* ═══════════════════════ III · GIỜ VÀNG ═══════════════════════
-            90 ngày gần nhất tính tới hôm qua → chỉ có ở năm hiện tại, như Tuần/Tháng */}
+            90 ngày gần nhất tính tới hôm qua → chỉ có ở năm hiện tại */}
         {isCurrentYear && (
           <GoldenHoursSection
             data={goldenHours}
@@ -575,7 +615,7 @@ export default function HeatmapView() {
 
         {/* ═══════════════════════ IV · NĂM ═══════════════════════ */}
         <section className="hv-section">
-          <SectionHead num={isCurrentYear ? 'IV' : 'I'} title={t.heatmap.tierYear} />
+          <SectionHead num={isCurrentYear ? 'IV' : hasPeriods ? 'III' : 'I'} title={t.heatmap.tierYear} />
 
           <div className="hv-figures">
             <Figure label={t.heatmap.currentStreak} value={streak} sub={t.heatmap.streakDays} />
@@ -594,14 +634,47 @@ export default function HeatmapView() {
             />
           </div>
 
+          <GoalShareBlock share={heatmapYearGoalShare} mode={heatmapMode} emptyText={isCurrentYear ? t.heatmap.goalShareEmptyYear : t.heatmap.goalShareEmptyPast} />
+
+          {yearTops.length > 0 && (
+            <div className="hv-figures hv-figures--md hv-yeartops">
+              {yearTops.map(({ label, item }) => (
+                <Figure
+                  key={label}
+                  label={label}
+                  value={
+                    <>
+                      <i className="hv-dot" style={{ background: item.color }} />
+                      <span className="hv-figure-text">{item.name}</span>
+                    </>
+                  }
+                  sub={byHours ? `${fmtHoursFloat(item.minutes)} ${t.heatmap.hoursUnit}` : `${item.tasks} ${t.today.taskUnit}`}
+                />
+              ))}
+            </div>
+          )}
+
+          <YearBreakdown
+            title={t.heatmap.categoriesInYear(selectedYear)}
+            mode={heatmapMode}
+            items={yearCategoriesList}
+            emptyText={t.heatmap.yearNoDone}
+          />
+          <YearBreakdown
+            title={t.heatmap.tagsInYear(selectedYear)}
+            mode={heatmapMode}
+            items={yearTagsList}
+            emptyText={t.heatmap.noTagData}
+          />
+
           <div className="hv-charts">
             <div className="hv-block">
               <div className="hv-label">{t.heatmap.tasksByMonth}</div>
-              <MonthChart bars={taskBars} labels={t.heatmap.monthsShort} activeIdx={activeMonthIdx} />
+              <MonthChart bars={taskBars} labels={t.heatmap.monthsShort} activeIdx={taskHighlightIdx} />
             </div>
             <div className="hv-block">
               <div className="hv-label">{t.heatmap.completionTrend}</div>
-              <MonthChart bars={completionBars} labels={t.heatmap.monthsShort} activeIdx={activeMonthIdx} />
+              <MonthChart bars={completionBars} labels={t.heatmap.monthsShort} activeIdx={rateHighlightIdx} />
             </div>
           </div>
 
