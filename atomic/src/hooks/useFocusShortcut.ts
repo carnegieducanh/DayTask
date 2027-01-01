@@ -6,10 +6,12 @@ import { isEditableTarget } from '../utils/isEditableTarget';
 const BLOCKERS =
   '.modal-overlay, .books-modal-overlay, .quotes-modal-overlay, .update-overlay, [data-unsaved]';
 
-// Space ở bất kỳ tab nào → chế độ tập trung (FocusView), giống bấm logo.
+// Space ở bất kỳ tab nào → chế độ tập trung (FocusView), giống bấm logo; đang ở đó rồi thì sang
+// tab Lịch. Nhấn liên tiếp là qua lại giữa hai trang (Lịch mở được cả khi bị ẩn khỏi thanh).
 // Nghe ở pha capture để chạy trước onKeyDown riêng của các hàng role="button" (Tầm nhìn).
 export function useFocusShortcut() {
   const openFocusView = useAppStore((s) => s.openFocusView);
+  const setActiveTab = useAppStore((s) => s.setActiveTab);
 
   useEffect(() => {
     // Nút vừa bấm chuột vẫn giữ focus. data-pointer-nav = chưa đi bằng phím Tab kể từ lần bấm
@@ -28,7 +30,9 @@ export function useFocusShortcut() {
       if (document.querySelector(':active')) return; // đang giữ chuột (kéo thả)
       e.preventDefault(); // không cuộn trang, không bấm lại nút đang focus
       e.stopPropagation();
-      if (!e.repeat) openFocusView();
+      if (e.repeat) return;
+      if (useAppStore.getState().activeTab === 'focus') setActiveTab('calendar');
+      else openFocusView();
     }
     function handlePointer() {
       root.setAttribute('data-pointer-nav', '');
@@ -43,5 +47,5 @@ export function useFocusShortcut() {
       window.removeEventListener('pointerdown', handlePointer, true);
       window.removeEventListener('wheel', handlePointer, true);
     };
-  }, [openFocusView]);
+  }, [openFocusView, setActiveTab]);
 }
