@@ -8,7 +8,7 @@ const DOW_EN = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 export default function MiniCalendar() {
   const t = useT();
-  const { selectedDate, setSelectedDate, language } = useAppStore();
+  const { today, selectedDate, setSelectedDate, language } = useAppStore();
   const DOW = language === 'vi' ? t.journal.dowShort : DOW_EN;
 
   const [viewDate, setViewDate] = useState(() => {
@@ -46,12 +46,6 @@ export default function MiniCalendar() {
     return cells.slice(0, rows * 7);
   }, [cells, startOffset, viewDate]);
 
-  const today = useMemo(() => {
-    const t = new Date();
-    t.setHours(0, 0, 0, 0);
-    return t;
-  }, []);
-
   const selectedD = useMemo(() => new Date(selectedDate + 'T00:00:00'), [selectedDate]);
 
   function isSame(a: Date, b: Date) {
@@ -78,7 +72,7 @@ export default function MiniCalendar() {
         ))}
         {visibleCells.map((day, i) => {
           const ds = format(day, 'yyyy-MM-dd');
-          const isToday = isSame(day, today);
+          const isToday = ds === today;
           const isSelected = isSame(day, selectedD);
           const isCurrentMonth = day.getMonth() === viewDate.getMonth();
           const isSunday = i % 7 === 0;

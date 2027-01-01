@@ -10,7 +10,7 @@ function level(n: number) { return n === 0 ? 0 : n <= 2 ? 1 : n <= 4 ? 2 : n <= 
 
 export default function MiniHeatmap({ data }: { data: DayActivity[] }) {
   const t = useT();
-  const { theme, language, accentColor, customAccentColor } = useAppStore();
+  const { today: todayStr, theme, language, accentColor, customAccentColor } = useAppStore();
   const COLORS = getHeatmapColors(accentColor, theme, 'var(--td-track)', customAccentColor);
 
   const map = useMemo(
@@ -20,7 +20,7 @@ export default function MiniHeatmap({ data }: { data: DayActivity[] }) {
 
   // Current month + 2 previous months, each rendered as its own calendar block
   const monthsData = useMemo(() => {
-    const today = new Date();
+    const today = new Date(todayStr + 'T00:00:00');
     return [2, 1, 0].map((offset) => {
       const monthDate = new Date(today.getFullYear(), today.getMonth() - offset, 1);
       const start = startOfMonth(monthDate);
@@ -40,7 +40,7 @@ export default function MiniHeatmap({ data }: { data: DayActivity[] }) {
       return { label: t.heatmap.monthsShort[monthDate.getMonth()], weeks };
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [t]);
+  }, [t, todayStr]);
 
   return (
     <div>

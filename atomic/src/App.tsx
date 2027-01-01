@@ -41,7 +41,9 @@ import SettingsModal from './components/SettingsModal';
 import UpdateDialog from './components/UpdateDialog';
 import { useReminder } from './hooks/useReminder';
 import { useFocusShortcut } from './hooks/useFocusShortcut';
+import { useDayRollover } from './hooks/useDayRollover';
 import { isEditableTarget } from './utils/isEditableTarget';
+import { contrastRatio } from './utils/contrast';
 import type { Goal, GoalStatus } from './types';
 
 const STATUSES: GoalStatus[] = ['todo', 'doing', 'done'];
@@ -135,6 +137,7 @@ function resolveDropTarget(
 function App() {
   useReminder();
   useFocusShortcut();
+  useDayRollover();
   const {
     activeTab, theme, uiScale, language, accentColor, customAccentColor, selectedDate, selectedYear,
     loadTasks, loadGoals, loadCategoryColors, loadTags, initAutostart,
@@ -179,7 +182,16 @@ function App() {
     } else {
       document.documentElement.style.removeProperty('--primary');
     }
-  }, [accentColor, customAccentColor]);
+
+    // Chữ trên nút thêm là mực tối; chỉ đổi sang trắng khi màu nhấn đậm tới mức mực chìm vào nền
+    // (xanh mặc định, màu tự chọn đậm). Đọc màu đã áp, vì màu xanh ở theme tối là màu khác.
+    const root = document.documentElement;
+    root.style.removeProperty('--on-primary-ink');
+    const applied = getComputedStyle(root);
+    const primary = applied.getPropertyValue('--primary').trim();
+    const ink = applied.getPropertyValue('--on-primary-ink').trim();
+    if (contrastRatio(primary, ink) < 3) root.style.setProperty('--on-primary-ink', '#ffffff');
+  }, [accentColor, customAccentColor, theme]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-lang', language);

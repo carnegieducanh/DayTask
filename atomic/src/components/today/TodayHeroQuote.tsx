@@ -16,6 +16,7 @@ export function TodayHeroQuote() {
     hasCachedHeroQuote ? cachedHeroQuote : undefined
   );
   const setActiveTab = useAppStore(s => s.setActiveTab);
+  const today = useAppStore(s => s.today);
   const t = useT();
 
   useEffect(() => {
@@ -43,7 +44,7 @@ export function TodayHeroQuote() {
 
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
-  }, []);
+  }, [today]);
 
   if (quote === undefined) return null;
 

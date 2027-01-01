@@ -34,6 +34,11 @@ function isMainWindow(): boolean {
   return !label || label === 'main';
 }
 
+// Các lần tạo instance đang chạy. Trùng ngày thì chờ nhau: lúc nửa đêm, nhắc việc và việc sang
+// ngày mới cùng nạp một ngày, chạy chồng thì bên xong trước đọc DB khi bên kia chưa ghi kịp
+// giờ/tag → thiếu task trên màn hình. Khác ngày thì chạy song song, chuyển ngày không phải chờ.
+const materializing = new Set<{ start: string; end: string; done: Promise<unknown> }>();
+
 /**
  * Tạo instance còn thiếu của các chuỗi lặp cho mọi ngày trong [start, end], theo lịch
  * của từng template (repeatSlotOn): thứ nào có giờ thì ghi luôn time entry (task lên thẳng
@@ -41,7 +46,15 @@ function isMainWindow(): boolean {
  * scheduledOnly: chỉ tạo các buổi có giờ — task nằm khay (cả chuỗi "hằng ngày" cũ) chỉ
  * được tạo khi mở đúng ngày đó (loadTasks), không tạo trước.
  */
-async function materializeRepeats(db: Db, start: string, end: string, scheduledOnly: boolean): Promise<CreatedInstance[]> {
+function materializeRepeats(db: Db, start: string, end: string, scheduledOnly: boolean): Promise<CreatedInstance[]> {
+  const overlapping = [...materializing].filter((m) => m.start <= end && m.end >= start);
+  const run = Promise.all(overlapping.map((m) => m.done)).then(() => createMissingRepeats(db, start, end, scheduledOnly));
+  const job = { start, end, done: run.catch(() => {}).finally(() => materializing.delete(job)) };
+  materializing.add(job);
+  return run;
+}
+
+async function createMissingRepeats(db: Db, start: string, end: string, scheduledOnly: boolean): Promise<CreatedInstance[]> {
   const templates = await db.select<{
     id: number; title: string; category: Category; date: string; created_at: string;
     deck_position: number | null; repeat_end_date: string | null; repeat_days: string | null;
@@ -177,6 +190,8 @@ export interface TaskSlice {
 
   loadTasks: (date: string) => Promise<{ tasks: Task[]; taskTimeEntries: TaskTimeEntry[] }>;
   loadCalendarTasks: (startDate: string, endDate: string) => Promise<void>;
+  /** Nạp lại một ngày vào cache lịch, giữ nguyên các ngày khác đang có. */
+  loadCalendarDay: (date: string) => Promise<void>;
   ensureRepeatInstances: (startDate: string, endDate: string) => Promise<void>;
   loadTimeEntries: (date: string) => Promise<void>;
   saveTimeEntry: (taskId: number, date: string, startTime: string, endTime: string) => Promise<void>;
@@ -309,6 +324,23 @@ export const createTaskSlice: StateCreator<AppState, [], [], TaskSlice> = (set, 
       calendarTaskTags[row.task_id].push(row.tag_id);
     }
     set({ calendarTasks: tasks, calendarTimeEntries, calendarTaskTags });
+  },
+
+  loadCalendarDay: async (date) => {
+    let tasks: Task[];
+    let entries: TaskTimeEntry[];
+    if (!isTauri()) {
+      tasks = dbGetCalendarTasks(date, date);
+      entries = dbGetCalendarTimeEntries(date, date);
+    } else {
+      const db = await getDb();
+      tasks = await db.select<Task[]>(`SELECT ${TASK_COLUMNS} FROM tasks t WHERE t.date = $1`, [date]);
+      entries = await db.select<TaskTimeEntry[]>('SELECT * FROM task_time_entries WHERE date = $1', [date]);
+    }
+    set({
+      calendarTasks: [...get().calendarTasks.filter((t) => t.date !== date), ...tasks],
+      calendarTimeEntries: [...get().calendarTimeEntries.filter((e) => e.date !== date), ...entries],
+    });
   },
 
   // Tạo trước instance của chuỗi có lịch theo thứ trong khoảng đang hiển thị (dải tuần

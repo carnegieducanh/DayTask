@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, type CSSProperties } from "react";
+import { addDays, format } from "date-fns";
 import { IconCalendarEvent, IconCheck, IconChevronRight } from "@tabler/icons-react";
 import { useAppStore } from "../../store/appStore";
 import { useT } from "../../i18n";
 import type { Task, TaskTimeEntry } from "../../types";
+import { agendaTasks } from "./agendaTasks";
 import { UndoArrowIcon } from "./icons";
 import { useTickCollapse } from "./useTickCollapse";
 
@@ -10,6 +12,7 @@ import { useTickCollapse } from "./useTickCollapse";
 // the blocks when a tick re-sorts the list instead of jumping.
 const PENDING_HEAD_ID = -1;
 const DONE_HEAD_ID = -2;
+const LEFTOVER_HEAD_ID = -3;
 
 export default function TodayAgenda({
   label,
@@ -27,6 +30,34 @@ export default function TodayAgenda({
 }) {
   const t = useT();
   const categoryColors = useAppStore((s) => s.categoryColors);
+  const today = useAppStore((s) => s.today);
+  const calendarTasks = useAppStore((s) => s.calendarTasks);
+  const calendarTimeEntries = useAppStore((s) => s.calendarTimeEntries);
+  const loadCalendarDay = useAppStore((s) => s.loadCalendarDay);
+
+  // Việc có giờ của hôm qua chưa tích, để tích luôn ở đây thay vì phải mở lại ngày cũ. Lấy từ
+  // cache lịch vì mọi thao tác với task đều đồng bộ cache đó. Vẫn là việc của hôm qua: không
+  // tính vào số liệu hôm nay.
+  const yesterday = format(addDays(new Date(today + "T00:00:00"), -1), "yyyy-MM-dd");
+  useEffect(() => {
+    if (isToday) loadCalendarDay(yesterday);
+  }, [isToday, yesterday, loadCalendarDay]);
+  const leftoverEntries = useMemo(
+    () => (isToday ? calendarTimeEntries.filter((e) => e.date === yesterday) : []),
+    [isToday, calendarTimeEntries, yesterday],
+  );
+  // Lúc vừa sang ngày, `tasks` còn là của hôm qua tới khi nạp xong: bỏ task đang có trong đó,
+  // không thì một task hiện ở cả hai mục.
+  const leftovers = useMemo(
+    () =>
+      agendaTasks(
+        calendarTasks.filter(
+          (task) => task.date === yesterday && !task.is_done && !tasks.some((x) => x.id === task.id),
+        ),
+        leftoverEntries,
+      ),
+    [calendarTasks, leftoverEntries, yesterday, tasks],
+  );
 
   const listRef = useRef<HTMLDivElement>(null);
   const doneIds = useMemo(() => new Set(tasks.filter((task) => task.is_done).map((task) => task.id)), [tasks]);
@@ -41,7 +72,7 @@ export default function TodayAgenda({
   // Scroll events don't bubble, so catch them on the way down (capture) and
   // keep the ones from the list or an ancestor. Class set on the DOM directly
   // — React never touches this className.
-  const hasTasks = tasks.length > 0;
+  const hasList = tasks.length > 0 || leftovers.length > 0;
   useEffect(() => {
     const list = listRef.current;
     if (!list) return;
@@ -57,7 +88,7 @@ export default function TodayAgenda({
       document.removeEventListener("scroll", onScroll, { capture: true });
       clearTimeout(timer);
     };
-  }, [hasTasks]);
+  }, [hasList]);
 
   const pending = tasks.filter((task) => !task.is_done);
   const done = tasks.filter((task) => task.is_done);
@@ -72,7 +103,7 @@ export default function TodayAgenda({
   }
 
   function renderBlock(task: Task) {
-    const entry = entries.find((e) => e.task_id === task.id);
+    const entry = [...entries, ...leftoverEntries].find((e) => e.task_id === task.id);
     const color = task.color ?? categoryColors[task.category];
     // In flight: collapsing on its way to the other section, already showing
     // the state it's heading to (no undo preview meanwhile).
@@ -113,19 +144,23 @@ export default function TodayAgenda({
           <IconChevronRight size={12} stroke={2} />
         </button>
       </div>
-      {tasks.length > 0 ? (
+      {hasList && (
         // One flat keyed array (heads + blocks share a parent and one children
         // array): a ticked block keeps its DOM node when it moves to the done
         // section, so the tick collapse / grow-back and FLIP still work.
         <div className="today-agenda-list" ref={listRef}>
           {[
+            leftovers.length > 0 &&
+              renderHead("head-leftover", LEFTOVER_HEAD_ID, t.today.agendaLeftover, leftovers.length),
+            ...leftovers.map(renderBlock),
             pending.length > 0 && renderHead("head-pending", PENDING_HEAD_ID, t.today.agendaPending, pending.length),
             ...pending.map(renderBlock),
             done.length > 0 && renderHead("head-done", DONE_HEAD_ID, t.today.agendaDone, done.length, true),
             ...done.map(renderBlock),
           ]}
         </div>
-      ) : (
+      )}
+      {tasks.length === 0 && (
         <div className="today-empty" onClick={onOpenCalendar}>
           {t.today.agendaEmpty}
         </div>

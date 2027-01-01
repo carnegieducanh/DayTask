@@ -30,6 +30,7 @@ export default function TodayView() {
   const t = useT();
   const {
     tasks,
+    today: todayStr,
     selectedDate,
     recentActivity,
     loadRecentActivity,
@@ -52,7 +53,7 @@ export default function TodayView() {
 
   useEffect(() => {
     loadRecentActivity();
-  }, []);
+  }, [todayStr]);
 
   // Demo: show reminder popup once on browser (not Tauri)
   useEffect(() => {
@@ -83,7 +84,6 @@ export default function TodayView() {
 
   const scheduledTasks = agendaTasks(tasks, taskTimeEntries);
 
-  const todayStr = format(new Date(), "yyyy-MM-dd");
   const selectedDay = new Date(selectedDate + "T00:00:00");
   const agendaLabel =
     selectedDate === todayStr

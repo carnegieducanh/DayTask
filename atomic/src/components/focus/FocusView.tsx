@@ -1,5 +1,4 @@
 import { useRef } from "react";
-import { format } from "date-fns";
 import "../today/today.css";
 import "./focus.css";
 import { useAppStore } from "../../store/appStore";
@@ -16,6 +15,7 @@ export default function FocusView() {
   const t = useT();
   const tasks = useAppStore((s) => s.tasks);
   const taskTimeEntries = useAppStore((s) => s.taskTimeEntries);
+  const today = useAppStore((s) => s.today);
   const selectedDate = useAppStore((s) => s.selectedDate);
   const openCalendarDay = useAppStore((s) => s.openCalendarDay);
 
@@ -24,7 +24,7 @@ export default function FocusView() {
   const wrapRef = useRef<HTMLDivElement>(null);
   useSmoothScroll(wrapRef);
 
-  const isToday = selectedDate === format(new Date(), "yyyy-MM-dd");
+  const isToday = selectedDate === today;
   const day = new Date(selectedDate + "T00:00:00");
   const label = isToday
     ? t.today.title

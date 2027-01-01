@@ -16,7 +16,8 @@
   --primary: #125680;
   --primary-dark: #0a3d5e;
   /* Chữ trên nút thêm dạng khối (nền --primary): luôn màu mực tối, cả theme tối
-     — không đặt lại trong [data-theme="dark"] (user chốt 2026-10-30) */
+     — không đặt lại trong [data-theme="dark"] (user chốt 2026-10-30). Ngoại lệ: màu nhấn
+     quá đậm làm mực chìm vào nền thì App.tsx đổi thành trắng. */
   --on-primary-ink: #2a2723;
 
   --bg-primary: #ffffff;

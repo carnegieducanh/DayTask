@@ -8,6 +8,8 @@ import type { AppState } from '../appStore';
 export interface UiSlice {
   activeTab: Tab;
   theme: Theme;
+  /** Ngày hôm nay theo đồng hồ máy; đổi khi qua nửa đêm (syncToday). */
+  today: string;
   selectedDate: string;
   selectedYear: number;
   loading: boolean;
@@ -48,6 +50,8 @@ export interface UiSlice {
   setBirthDate: (date: string | null) => void;
   setOpenSettingsModal: (val: boolean) => void;
   setSelectedDate: (date: string) => void;
+  /** Sang ngày mới: cập nhật `today`, đang xem hôm nay thì ngày đang xem đi theo. */
+  syncToday: () => void;
   setSelectedYear: (year: number) => void;
   setReminderPopup: (task: Task | null) => void;
   snoozeReminder: (taskId: number, minutes: number) => void;
@@ -61,6 +65,7 @@ export interface UiSlice {
 export const createUiSlice: StateCreator<AppState, [], [], UiSlice> = (set, get) => ({
   activeTab: 'today',
   theme: (localStorage.getItem('theme') as Theme) ?? 'light',
+  today: format(new Date(), 'yyyy-MM-dd'),
   selectedDate: format(new Date(), 'yyyy-MM-dd'),
   selectedYear: new Date().getFullYear(),
   loading: false,
@@ -150,6 +155,15 @@ export const createUiSlice: StateCreator<AppState, [], [], UiSlice> = (set, get)
   setSelectedDate: (date) => {
     set({ selectedDate: date });
     get().loadTasks(date);
+  },
+
+  syncToday: () => {
+    const today = format(new Date(), 'yyyy-MM-dd');
+    const prev = get().today;
+    if (today === prev) return;
+    set({ today });
+    // Đang xem lại một ngày khác thì giữ nguyên ngày đó
+    if (get().selectedDate === prev) get().setSelectedDate(today);
   },
 
   setSelectedYear: (year) => {

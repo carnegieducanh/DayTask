@@ -65,7 +65,7 @@ export default function ProjectsView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortBy>('date');
   const [years, setYears] = useState<{ year: number; count: number }[]>([]);
-  const [stats, setStats] = useState({ total: 0, inProgress: 0, completed: 0 });
+  // Số đếm theo năm đang chọn (xem mọi năm thì là tổng)
   const [yearStats, setYearStats] = useState({ total: 0, inProgress: 0, completed: 0 });
   const [showAddFolderModal, setShowAddFolderModal] = useState(false);
   const [editingFolder, setEditingFolder] = useState<ProjectFolder | null>(null);
@@ -88,10 +88,6 @@ export default function ProjectsView() {
   useSmoothScroll(mainRef);
   useSmoothScroll(sidebarRef);
 
-  const loadStats = useCallback(async (cat: ProjectCategory) => {
-    setStats(await dbGetProjectStats(cat));
-  }, []);
-
   const loadYearStats = useCallback(async (cat: ProjectCategory, year: number | null) => {
     setYearStats(await dbGetProjectStats(cat, year ?? undefined));
   }, []);
@@ -101,7 +97,9 @@ export default function ProjectsView() {
   }, []);
 
   const loadFolders = useCallback(async (cat: ProjectCategory, status: StatusFilter, year: number | null, page: number) => {
-    const onlyActive = status !== 'all' || year !== null;
+    // Năm hiện tại là bộ lọc mặc định, không phải do người dùng chọn: luôn hiện đủ folder,
+    // nếu không thì sang năm mới cả lưới trống. Chỉ ẩn folder không khớp khi xem năm khác hoặc lọc trạng thái.
+    const onlyActive = status !== 'all' || (year !== null && year !== new Date().getFullYear());
     const res = await dbGetFolders({
       category: cat,
       status: status === 'all' ? undefined : status,
@@ -179,12 +177,6 @@ export default function ProjectsView() {
 
   useEffect(() => {
     if (!seeded) return;
-    loadStats(category);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seeded, category]);
-
-  useEffect(() => {
-    if (!seeded) return;
     loadYearStats(category, yearFilter);
     loadYears(category, statusFilter);
     loadFolders(category, statusFilter, yearFilter, folderPage);
@@ -248,7 +240,6 @@ export default function ProjectsView() {
 
   async function refreshAll() {
     await Promise.all([
-      loadStats(category),
       loadYearStats(category, yearFilter),
       loadYears(category, statusFilter),
       loadFolders(category, statusFilter, yearFilter, folderPage),
@@ -283,7 +274,6 @@ export default function ProjectsView() {
     await dbDeleteFolder(folder.id);
     setPendingDeleteFolder(null);
     await Promise.all([
-      loadStats(category),
       loadYearStats(category, yearFilter),
       loadYears(category, statusFilter),
       loadFolders(category, statusFilter, yearFilter, folderPage),
@@ -357,7 +347,6 @@ export default function ProjectsView() {
   async function commitDeleteProject(project: Project) {
     await dbDeleteProject(project.id);
     await Promise.all([
-      loadStats(category),
       loadYearStats(category, yearFilter),
       loadYears(category, statusFilter),
       loadFolders(category, statusFilter, yearFilter, folderPage),
@@ -553,7 +542,7 @@ export default function ProjectsView() {
             >
               <span className="pj-status-dot" />
               <span className="pj-rail-name">{t.projects.statusAll}</span>
-              <span className="pj-rail-count">{stats.total}</span>
+              <span className="pj-rail-count">{yearStats.total}</span>
             </button>
             <button
               type="button"
@@ -562,7 +551,7 @@ export default function ProjectsView() {
             >
               <span className="pj-status-dot status-in_progress" />
               <span className="pj-rail-name">{copy.statusInProgress}</span>
-              <span className="pj-rail-count">{stats.inProgress}</span>
+              <span className="pj-rail-count">{yearStats.inProgress}</span>
             </button>
             <button
               type="button"
@@ -571,7 +560,7 @@ export default function ProjectsView() {
             >
               <span className="pj-status-dot status-completed" />
               <span className="pj-rail-name">{copy.statusCompleted}</span>
-              <span className="pj-rail-count">{stats.completed}</span>
+              <span className="pj-rail-count">{yearStats.completed}</span>
             </button>
           </section>
 

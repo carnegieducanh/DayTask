@@ -58,6 +58,16 @@ async function linkFolders(db: Db, projectId: number, category: ProjectCategory,
   }
 }
 
+/**
+ * Năm xếp của dự án (cùng quy tắc với `shelfYearSql` của tab Sách).
+ * Hoàn thành → năm hoàn thành. Đang làm → luôn theo sang năm hiện tại;
+ * chỉ tính lúc truy vấn, start_date trong DB giữ nguyên.
+ */
+function projectYearSql(prefix = ''): string {
+  const year = `CAST(strftime('%Y', COALESCE(${prefix}completed_date, ${prefix}start_date, ${prefix}created_at)) AS INTEGER)`;
+  return `CASE WHEN ${prefix}status = 'completed' THEN ${year} ELSE MAX(${year}, ${new Date().getFullYear()}) END`;
+}
+
 // ── Projects ─────────────────────────────────────────────────────────────────
 
 export async function dbGetProjects(opts: {
@@ -82,7 +92,7 @@ export async function dbGetProjects(opts: {
     params.push(opts.status);
   }
   if (opts.year) {
-    conditions.push(`CAST(strftime('%Y', COALESCE(p.completed_date, p.start_date, p.created_at)) AS INTEGER) = $${idx++}`);
+    conditions.push(`${projectYearSql('p.')} = $${idx++}`);
     params.push(opts.year);
   }
   if (opts.folder) {
@@ -206,7 +216,7 @@ export async function dbGetProjectStats(
   const conditions = ['category = $1'];
   const params: unknown[] = [category];
   if (year) {
-    conditions.push(`CAST(strftime('%Y', COALESCE(completed_date, start_date, created_at)) AS INTEGER) = $2`);
+    conditions.push(`${projectYearSql()} = $2`);
     params.push(year);
   }
   const rows = await db.select<{ total: number; inProgress: number; completed: number }[]>(
@@ -238,7 +248,7 @@ export async function dbGetYearsWithCounts(
     params.push(status);
   }
   return db.select<{ year: number; count: number }[]>(
-    `SELECT CAST(strftime('%Y', COALESCE(completed_date, start_date, created_at)) AS INTEGER) as year, ${countExpr} as count
+    `SELECT ${projectYearSql()} as year, ${countExpr} as count
      FROM projects
      WHERE category = $1
      GROUP BY year
@@ -279,7 +289,7 @@ export async function dbGetFolders(opts: {
     params.push(opts.status);
   }
   if (opts.year) {
-    conditions.push(`CAST(strftime('%Y', COALESCE(p.completed_date, p.start_date, p.created_at)) AS INTEGER) = $${idx++}`);
+    conditions.push(`${projectYearSql('p.')} = $${idx++}`);
     params.push(opts.year);
   }
   const filterExpr = conditions.join(' AND ');
@@ -335,7 +345,7 @@ export async function dbGetFolderTags(opts: {
     params.push(opts.status);
   }
   if (opts.year) {
-    conditions.push(`CAST(strftime('%Y', COALESCE(p.completed_date, p.start_date, p.created_at)) AS INTEGER) = $${idx++}`);
+    conditions.push(`${projectYearSql('p.')} = $${idx++}`);
     params.push(opts.year);
   }
   const filterExpr = conditions.join(' AND ');

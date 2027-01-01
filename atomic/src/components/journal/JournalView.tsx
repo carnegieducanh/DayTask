@@ -12,7 +12,7 @@ import {
   dbGetJournal, dbSaveJournal, dbDeleteJournal,
   dbGetJournalHistory, dbGetJournalStreak,
   dbGetJournalStats, dbGetDatesWithEntries,
-  seedJournalIfEmpty,
+  journalWritesSettled, seedJournalIfEmpty,
 } from '../../store/journalDb';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -81,6 +81,49 @@ function chunkLessons(items: string[]): string[][] {
     groups.push(group);
   }
   return groups;
+}
+
+/** Phần thật sự được lưu: bỏ ý trống (Biết ơn) và bài học trống cả 4 ô (Bài học). */
+function savedContent(type: JTab, items: string[]): string[] {
+  return type === 'lesson'
+    ? chunkLessons(items).filter(g => g.some(f => f.trim())).flat()
+    : items.filter(i => i.trim());
+}
+
+function sameContent(type: JTab, a: string[], b: string[]): boolean {
+  return JSON.stringify(savedContent(type, a)) === JSON.stringify(savedContent(type, b));
+}
+
+// ─── Tự lưu ──────────────────────────────────────────────────────────────────
+
+const AUTOSAVE_MS = 800; // ngừng gõ chừng này thì lưu
+
+/** Bài mà ô viết đang giữ. Không dùng activeType/selectedDate: 2 cái đó đổi ngay khi bấm,
+ *  trước khi chữ của bài mới nạp xong → lưu lúc đó là ghi nhầm sang loại/ngày khác. */
+interface JournalDoc {
+  date: string;
+  type: JTab;
+  /** Lúc mở chưa có bài nào được lưu. */
+  isNew: boolean;
+}
+
+interface Draft {
+  doc: JournalDoc;
+  items: string[];
+  entry: JournalEntry | null;
+}
+
+/** Ghi bản đang viết xuống DB. Trả về bài sau khi ghi (null = đã bỏ), undefined = không có gì để ghi. */
+async function persistDraft({ doc, items, entry }: Draft): Promise<JournalEntry | null | undefined> {
+  const content = savedContent(doc.type, items);
+  if (content.length > 0) {
+    if (entry && sameContent(doc.type, content, entry.items)) return undefined;
+    return dbSaveJournal(doc.date, doc.type, content);
+  }
+  // Xóa hết chữ: bài mới viết (chỉ do tự lưu) thì bỏ luôn; bài có từ trước chỉ xóa khi bấm nút.
+  if (!entry || !doc.isNew) return undefined;
+  await dbDeleteJournal(entry.id);
+  return null;
 }
 
 // ─── AutoTextarea ────────────────────────────────────────────────────────────
@@ -455,6 +498,7 @@ export default function JournalView() {
   const [selectedEntry, setSelectedEntry] = useState<JournalEntry | null>(null);
   const [contentKey, setContentKey] = useState(0);
   const [items, setItems] = useState<string[]>(['', '', '']);
+  const [doc, setDoc] = useState<JournalDoc>({ date: todayStr, type: 'gratitude', isNew: true });
   const [showPrompt, setShowPrompt] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -490,15 +534,49 @@ export default function JournalView() {
   useSmoothScroll(mainRef);
   useSmoothScroll(sidebarRef);
 
-  const isDirty = selectedEntry
-    ? activeType === 'lesson'
-      ? JSON.stringify(items) !== JSON.stringify(ensureLessonItems(selectedEntry.items))
-      : JSON.stringify(items.filter(i => i.trim())) !== JSON.stringify(selectedEntry.items)
-    : false;
-  // Có chữ chưa lưu → phím Space không rời tab (useFocusShortcut đọc data-unsaved)
-  const hasUnsaved = editingId !== null || (selectedEntry ? isDirty : items.some(i => i.trim()));
+  const hasDraftChange = !sameContent(doc.type, items, selectedEntry?.items ?? []);
+  const isDirty = !!selectedEntry && hasDraftChange;
+  // Đang viết dở → phím Space không rời tab (useFocusShortcut đọc data-unsaved)
+  const hasUnsaved = editingId !== null || hasDraftChange;
+
+  const draftRef = useRef<Draft>({ doc, items, entry: selectedEntry });
+  draftRef.current = { doc, items, entry: selectedEntry };
+  const editRef = useRef<{ entry: JournalEntry; items: string[] } | null>(null);
+  const editedEntry = editingId !== null ? history.find(e => e.id === editingId) : undefined;
+  editRef.current = editedEntry ? { entry: editedEntry, items: editItems } : null;
+
+  // Trước khi rời bài đang viết (đổi ngày, đổi loại, đổi tháng, sang tab khác): lưu cả ô viết
+  // lẫn bài cũ đang sửa dở.
+  const flushDraft = useCallback(async () => {
+    const edit = editRef.current;
+    await persistDraft(draftRef.current);
+    if (edit) {
+      const type = edit.entry.type as JTab;
+      const content = savedContent(type, edit.items);
+      if (content.length > 0 && !sameContent(type, content, edit.entry.items)) {
+        await dbSaveJournal(edit.entry.date, type, content);
+      }
+    }
+    await journalWritesSettled();
+  }, []);
+
+  useEffect(() => () => { void flushDraft(); }, [flushDraft]);
+
+  useEffect(() => {
+    if (!hasDraftChange) return;
+    const timer = setTimeout(async () => {
+      const draft = draftRef.current;
+      const saved = await persistDraft(draft);
+      // Không đụng vào items: người dùng có thể đang gõ tiếp
+      if (saved === undefined || draftRef.current.doc !== draft.doc) return;
+      setSelectedEntry(saved);
+      await refreshSidebar();
+    }, AUTOSAVE_MS);
+    return () => clearTimeout(timer);
+  }, [items, hasDraftChange]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadAll = useCallback(async (type: JTab, date: string) => {
+    await flushDraft();
     const [entry, hist, s, st, dates] = await Promise.all([
       dbGetJournal(date, type),
       dbGetJournalHistory(type, date),
@@ -507,6 +585,7 @@ export default function JournalView() {
       dbGetDatesWithEntries(calYear, calMonth),
     ]);
 
+    setDoc({ date, type, isNew: !entry });
     setSelectedEntry(entry);
     if (entry && entry.items.some(i => i.trim())) {
       setItems(type === 'lesson' ? ensureLessonItems(entry.items) : [...entry.items]);
@@ -520,7 +599,7 @@ export default function JournalView() {
     setStreak(s);
     setStats(st);
     setDatesWithEntries(new Set(dates));
-  }, [calYear, calMonth]);
+  }, [calYear, calMonth, flushDraft]);
 
   useEffect(() => { activeTypeRef.current = activeType; }, [activeType]);
   useEffect(() => { loadAllRef.current = loadAll; }, [loadAll]);
@@ -574,11 +653,13 @@ export default function JournalView() {
 
   async function selectDate(ds: string) {
     if (ds === selectedDate) return;
+    await flushDraft();
     const [entry, hist] = await Promise.all([
       dbGetJournal(ds, activeType),
       dbGetJournalHistory(activeType, ds),
     ]);
     setSelectedDate(ds);
+    setDoc({ date: ds, type: activeType, isNew: !entry });
     setSelectedEntry(entry);
     if (entry && entry.items.some(i => i.trim())) {
       setItems(activeType === 'lesson' ? ensureLessonItems(entry.items) : [...entry.items]);
@@ -599,6 +680,7 @@ export default function JournalView() {
     const prevItems = [...items];
     const clearedEntry = selectedEntry;
     await dbDeleteJournal(clearedEntry.id);
+    setDoc(d => ({ ...d, isNew: true }));
     setSelectedEntry(null);
     setShowPrompt(true);
     await refreshSidebar();
@@ -613,6 +695,7 @@ export default function JournalView() {
     if (!pendingClear) return;
     const { entry, prevItems } = pendingClear;
     const restored = await dbSaveJournal(entry.date, entry.type as JournalType, prevItems);
+    setDoc(d => ({ ...d, isNew: false }));
     setSelectedEntry(restored);
     setItems(prevItems);
     setShowPrompt(false);
@@ -621,16 +704,11 @@ export default function JournalView() {
   }
 
   async function handleSave() {
-    let toSave: string[];
-    if (activeType === 'lesson') {
-      const nonEmptyGroups = chunkLessons(items).filter(g => g.some(f => f.trim()));
-      toSave = nonEmptyGroups.flat();
-    } else {
-      toSave = items.filter(i => i.trim());
-    }
+    const toSave = savedContent(activeType, items);
     if (!toSave.length) {
       if (selectedEntry) {
         await dbDeleteJournal(selectedEntry.id);
+        setDoc(d => ({ ...d, isNew: true }));
         setSelectedEntry(null);
         setShowPrompt(true);
         await refreshSidebar();
@@ -639,6 +717,7 @@ export default function JournalView() {
     }
     setSaving(true);
     const entry = await dbSaveJournal(selectedDate, activeType, toSave);
+    setDoc(d => ({ ...d, isNew: false }));
     setSelectedEntry(entry);
     if (entry) {
       setItems(activeType === 'lesson' ? ensureLessonItems(entry.items) : [...entry.items]);
@@ -695,13 +774,7 @@ export default function JournalView() {
   }
 
   async function handleEditSave(id: number, date: string) {
-    let toSave: string[];
-    if (activeType === 'lesson') {
-      const nonEmptyGroups = chunkLessons(editItems).filter(g => g.some(f => f.trim()));
-      toSave = nonEmptyGroups.flat();
-    } else {
-      toSave = editItems.filter(i => i.trim());
-    }
+    const toSave = savedContent(activeType, editItems);
     if (!toSave.length) return;
     await dbSaveJournal(date, activeType, toSave);
     setHistory(prev => prev.map(e => e.id === id ? { ...e, items: toSave } : e));

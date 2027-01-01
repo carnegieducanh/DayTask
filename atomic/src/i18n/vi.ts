@@ -218,6 +218,7 @@ export const vi = {
     openCalendar: "Lịch",
     openCalendarTip: "Mở ngày này ở Lịch để thêm và sắp xếp task",
     agendaEmpty: "Chưa có task nào — mở Lịch để lên lịch",
+    agendaLeftover: "Hôm qua còn sót",
     agendaPending: "Chưa hoàn thành",
     agendaDone: "Đã hoàn thành",
     todaySchedule: "Lịch hôm nay",

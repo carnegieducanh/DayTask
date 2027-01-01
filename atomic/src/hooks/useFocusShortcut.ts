@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useAppStore } from '../store/appStore';
 import { isEditableTarget } from '../utils/isEditableTarget';
 
-// Đang có modal, hoặc bài Nhật ký viết dở chưa lưu (rời tab là mất) → Space không chuyển trang.
+// Đang có modal, hoặc đang viết dở bài Nhật ký → Space không chuyển trang.
 const BLOCKERS =
   '.modal-overlay, .books-modal-overlay, .quotes-modal-overlay, .update-overlay, [data-unsaved]';
 

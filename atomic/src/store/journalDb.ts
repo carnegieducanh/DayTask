@@ -30,6 +30,21 @@ function rowToEntry(r: DbRow): JournalEntry {
   };
 }
 
+// Tự lưu, nút Lưu và lúc rời tab có thể ghi gần như cùng lúc. Ghi lần lượt: dbSaveJournal đọc
+// rồi mới chèn, mà bảng không có UNIQUE(date, type) → chạy chồng nhau là ra 2 bài cùng ngày.
+let writeQueue: Promise<unknown> = Promise.resolve();
+
+function enqueueWrite<T>(job: () => Promise<T>): Promise<T> {
+  const run = writeQueue.then(job);
+  writeQueue = run.catch(() => {});
+  return run;
+}
+
+/** Chờ các lần ghi đang chạy xong — bài vừa được lưu lúc rời tab phải đọc lại thấy ngay. */
+export function journalWritesSettled(): Promise<unknown> {
+  return writeQueue;
+}
+
 export async function dbGetJournal(date: string, type: JournalType): Promise<JournalEntry | null> {
   if (!isTauri()) return null;
   const db = await getDb();
@@ -40,7 +55,13 @@ export async function dbGetJournal(date: string, type: JournalType): Promise<Jou
   return rows.length ? rowToEntry(rows[0]) : null;
 }
 
-export async function dbSaveJournal(
+export function dbSaveJournal(
+  date: string, type: JournalType, items: string[]
+): Promise<JournalEntry | null> {
+  return enqueueWrite(() => saveEntry(date, type, items));
+}
+
+async function saveEntry(
   date: string, type: JournalType, items: string[]
 ): Promise<JournalEntry | null> {
   if (!isTauri()) return null;
@@ -63,8 +84,10 @@ export async function dbSaveJournal(
 
 export async function dbDeleteJournal(id: number): Promise<void> {
   if (!isTauri()) return;
-  const db = await getDb();
-  await db.execute('DELETE FROM journal_entries WHERE id = $1', [id]);
+  await enqueueWrite(async () => {
+    const db = await getDb();
+    await db.execute('DELETE FROM journal_entries WHERE id = $1', [id]);
+  });
 }
 
 export async function dbGetJournalHistory(

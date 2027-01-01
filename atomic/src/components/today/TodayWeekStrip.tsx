@@ -44,9 +44,11 @@ export default function TodayWeekStrip() {
     (async () => {
       await ensureRepeatInstances(startStr, endStr);
       if (cancelled) return;
+      // Lùi thêm 1 ngày: khối Hôm nay cần cả hôm qua (việc còn sót), kể cả khi tuần mở đầu đúng 1/1.
+      const fromStr = format(addDays(new Date(startStr + "T00:00:00"), -1), "yyyy-MM-dd");
       const loaded = loadedRange.current;
-      if (loaded && loaded.start <= startStr && loaded.end >= endStr) return;
-      const start = `${startStr.slice(0, 4)}-01-01`;
+      if (loaded && loaded.start <= fromStr && loaded.end >= endStr) return;
+      const start = `${fromStr.slice(0, 4)}-01-01`;
       const end = `${endStr.slice(0, 4)}-12-31`;
       loadedRange.current = { start, end };
       loadCalendarTasks(start, end);

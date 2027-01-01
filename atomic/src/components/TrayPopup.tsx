@@ -11,10 +11,13 @@ import { formatMins } from './calendar/calendarUtils';
 
 export default function TrayPopup() {
   const t = useT();
-  const { tasks, taskTimeEntries, loadTasks, loadTimeEntries, theme, language } = useAppStore();
+  const { tasks, taskTimeEntries, setSelectedDate, theme, language } = useAppStore();
 
-  const done = tasks.filter((task) => task.is_done).length;
-  const total = tasks.length;
+  // Chỉ tính task đã xếp giờ, khớp với khối "Hôm nay" của TodayView — task còn ở khay
+  // Chờ xếp lịch không phải việc còn lại.
+  const scheduled = tasks.filter((task) => taskTimeEntries.some((e) => e.task_id === task.id));
+  const done = scheduled.filter((task) => task.is_done).length;
+  const total = scheduled.length;
   const pct = total === 0 ? 0 : Math.round((done / total) * 100);
 
   const doneTaskIds = new Set(tasks.filter((t) => t.is_done === 1).map((t) => t.id));
@@ -63,11 +66,9 @@ export default function TrayPopup() {
     document.documentElement.style.background = 'transparent';
     document.body.style.background = 'transparent';
 
-    const refresh = () => {
-      const date = format(new Date(), 'yyyy-MM-dd');
-      loadTasks(date);
-      loadTimeEntries(date);
-    };
+    // Cửa sổ này sống suốt nhiều ngày: đặt lại ngày mỗi lần mở, vì loadTasks chỉ nhận
+    // kết quả của đúng ngày đang chọn.
+    const refresh = () => setSelectedDate(format(new Date(), 'yyyy-MM-dd'));
     refresh();
 
     let unlisten: (() => void) | undefined;
@@ -121,13 +122,18 @@ export default function TrayPopup() {
               </span>
             </div>
           </>
-        ) : done === total && total > 0 ? (
+        ) : total === 0 ? (
+          <span className="tp-next-fresh">
+            {language === 'vi' ? 'Ngày mới, khởi đầu mới!' : 'New day, fresh start!'}
+          </span>
+        ) : done === total ? (
           <span className="tp-next-done">
             {language === 'vi' ? 'Tất cả đã xong!' : 'All done!'}
           </span>
         ) : (
+          // Còn việc nhưng không việc nào đang diễn ra hay sắp tới: đều đã qua giờ
           <span className="tp-next-fresh">
-            {language === 'vi' ? 'Ngày mới, khởi đầu mới!' : 'New day, fresh start!'}
+            {language === 'vi' ? 'Việc đã qua giờ, nhớ tích nhé!' : 'Past their time, tick them off!'}
           </span>
         )}
       </div>

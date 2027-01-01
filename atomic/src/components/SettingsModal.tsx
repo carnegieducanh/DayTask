@@ -7,6 +7,7 @@ const version = tauriConf.version;
 import { IconX, IconAlertTriangle, IconTrash } from "@tabler/icons-react";
 import { useAppStore } from "../store/appStore";
 import { useT } from "../i18n";
+import { contrastRatio } from "../utils/contrast";
 import type { AccentColor } from "../types";
 import GeneralTab from "./settings/GeneralTab";
 import GreetingTab from "./settings/GreetingTab";
@@ -71,13 +72,8 @@ export default function SettingsModal() {
 
   function hasLowContrast(hex: string): boolean {
     if (!isValidHex(hex)) return false;
-    const r = parseInt(hex.slice(1, 3), 16) / 255;
-    const g = parseInt(hex.slice(3, 5), 16) / 255;
-    const b = parseInt(hex.slice(5, 7), 16) / 255;
-    const lin = (c: number) => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
     // Warn if contrast against white < 3:1 (color too bright to be visible on light bg)
-    return (1.05 / (L + 0.05)) < 3;
+    return contrastRatio(hex, "#ffffff") < 3;
   }
 
   function handleSwatchClick(color: AccentColor) {

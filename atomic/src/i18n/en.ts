@@ -220,6 +220,7 @@ export const en: typeof vi = {
     openCalendar: "Calendar",
     openCalendarTip: "Open this day in Calendar to add and arrange tasks",
     agendaEmpty: "No tasks yet — open Calendar to schedule some",
+    agendaLeftover: "Left from yesterday",
     agendaPending: "To do",
     agendaDone: "Done",
     todaySchedule: "Today's Schedule",
