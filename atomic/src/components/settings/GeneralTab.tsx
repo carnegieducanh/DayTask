@@ -1,7 +1,8 @@
-import { IconX, IconColorPicker } from "@tabler/icons-react";
+import { IconCheck, IconX, IconColorPicker } from "@tabler/icons-react";
 import { format } from "date-fns";
 import { useAppStore } from "../../store/appStore";
 import { useT } from "../../i18n";
+import { NAV_ITEMS } from "../../utils/navTabs";
 import type { Language, AccentColor } from "../../types";
 
 interface GeneralTabProps {
@@ -17,6 +18,7 @@ export default function GeneralTab({ onSwatchClick, onCustomSwatchClick }: Gener
     customAccentColor,
     autostart, setAutostart,
     birthDate, setBirthDate,
+    hiddenTabs, setTabHidden, showAllTabs,
   } = useAppStore();
   const t = useT();
 
@@ -119,10 +121,50 @@ export default function GeneralTab({ onSwatchClick, onCustomSwatchClick }: Gener
         </div>
       </section>
 
-      {/* II — Hệ thống */}
+      {/* II — Thanh điều hướng: chọn tab nào hiện trên thanh trên cùng */}
       <section className="st-section">
         <div className="st-section-head">
           <span className="st-section-num">II</span>
+          <h3 className="st-section-title">{t.settings.groupNav}</h3>
+          {hiddenTabs.length > 0 && (
+            <div className="st-section-aside">
+              <button className="st-link" onClick={showAllTabs}>
+                {t.settings.navShowAll}
+              </button>
+            </div>
+          )}
+        </div>
+
+        <p className="st-hint">{t.settings.navDesc}</p>
+        <div className="st-nav-grid" role="group" aria-label={t.settings.groupNav}>
+          {NAV_ITEMS.map(({ id, labelKey, Icon }) => {
+            const shown = !hiddenTabs.includes(id);
+            const isLast = shown && hiddenTabs.length === NAV_ITEMS.length - 1;
+            return (
+              <button
+                key={id}
+                role="checkbox"
+                aria-checked={shown}
+                className={`st-check${shown ? " active" : ""}`}
+                disabled={isLast}
+                title={isLast ? t.settings.navKeepOne : undefined}
+                onClick={() => setTabHidden(id, shown)}
+              >
+                <span className="st-check-box">
+                  <IconCheck size={12} stroke={3} />
+                </span>
+                <Icon className="st-check-icon" size={15} stroke={1.75} />
+                {t.nav[labelKey]}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* III — Hệ thống */}
+      <section className="st-section">
+        <div className="st-section-head">
+          <span className="st-section-num">III</span>
           <h3 className="st-section-title">{t.settings.groupSystem}</h3>
         </div>
 
@@ -141,10 +183,10 @@ export default function GeneralTab({ onSwatchClick, onCustomSwatchClick }: Gener
         </div>
       </section>
 
-      {/* III — Cá nhân: ngày sinh, tab Tầm nhìn dùng để tính tuổi */}
+      {/* IV — Cá nhân: ngày sinh, tab Tầm nhìn dùng để tính tuổi */}
       <section className="st-section">
         <div className="st-section-head">
-          <span className="st-section-num">III</span>
+          <span className="st-section-num">IV</span>
           <h3 className="st-section-title">{t.settings.groupPersonal}</h3>
         </div>
 

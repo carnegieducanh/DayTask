@@ -121,6 +121,7 @@ atomic/
     ├── App.tsx           # Root: theme, tab routing, DndContext, auto-update, DeleteToast
     ├── App.css           # CHỈ style dùng chung (variables, layout, modal, form, dropdown...) — style riêng feature nằm trong components/<feature>/*.css
     ├── types/index.ts    # TypeScript interfaces
+    ├── utils/navTabs.ts  # NAV_ITEMS: danh sách + thứ tự + icon tab, dùng chung Sidebar và Cài đặt → Chung → "Thanh điều hướng" (ẩn/hiện tab: `hiddenTabs` trong uiSlice, lưu localStorage, luôn còn ít nhất 1 tab; tab ẩn vẫn mở được bằng lối tắt, mở app vào tab đầu tiên còn hiện). Thêm tab mới → thêm vào đây
     ├── utils/imageUtils.ts  # Helper ảnh dùng chung: loadImageFromFile/resizeImageToDataUrl/compressImageToDataUrl/formatISODate (Books/Projects cover + background wallpaper đều gọi vào đây)
     ├── store/
     │   ├── appStore.ts   # Chỉ compose slice: create<AppState>((...a) => ({...createXSlice(...a), ...}))
@@ -133,7 +134,7 @@ atomic/
     │   ├── en.ts         # English (typeof vi)
     │   └── index.ts      # useT() hook → trả về vi hoặc en theo language state
     └── components/
-        ├── Sidebar.tsx + Sidebar.css   # Nav với Tabler icons — 9 tab
+        ├── Sidebar.tsx + Sidebar.css   # Nav với Tabler icons — 9 tab (danh sách ở utils/navTabs.ts), bỏ tab người dùng đã ẩn
         ├── ReminderPopup.tsx + .css    # In-app reminder overlay (góc phải màn hình)
         ├── DeleteToast.tsx + .css      # Toast xóa task + nút Hoàn tác (4 giây auto-confirm)
         ├── SettingsModal.tsx + .css    # Chỉ còn: modal shell, tab bar, custom color picker popup (lý do giữ ở đây thay vì GeneralTab — xem note bên dưới)

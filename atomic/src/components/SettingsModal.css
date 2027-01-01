@@ -324,6 +324,71 @@
   color: var(--st-muted);
 }
 
+/* Thanh điều hướng: ô vuông đánh dấu cho từng tab, xếp theo thứ tự trên thanh */
+.st-nav-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  column-gap: 1.5rem;
+  padding-top: 0.5rem;
+}
+
+.st-check {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--st-rule-soft);
+  background: transparent;
+  color: var(--st-muted);
+  font-family: var(--st-serif);
+  font-size: 0.98rem;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.st-check-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--st-bar);
+  border-radius: 2px;
+  color: transparent;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+.st-check-icon {
+  flex-shrink: 0;
+  color: var(--st-muted);
+}
+.st-check.active,
+.st-check:hover:not(:disabled) {
+  color: var(--st-ink);
+}
+.st-check:hover:not(:disabled) .st-check-box {
+  border-color: var(--st-muted);
+}
+.st-check.active .st-check-box,
+.st-check.active:hover:not(:disabled) .st-check-box {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary-ink);
+}
+.st-check:disabled {
+  cursor: default;
+}
+.st-check:disabled .st-check-box {
+  opacity: 0.45;
+}
+
 /* Ô màu */
 .st-swatches {
   display: flex;

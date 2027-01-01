@@ -179,6 +179,8 @@ export interface Tag {
 }
 
 export type Tab = 'today' | 'focus' | 'kanban' | 'vision' | 'heatmap' | 'calendar' | 'journal' | 'quotes' | 'books' | 'projects';
+/** Tab có mặt trên thanh điều hướng ('focus' mở bằng logo hoặc phím Space). */
+export type NavTab = Exclude<Tab, 'focus'>;
 
 // ── Vision (Tầm nhìn) ──
 export type AimKind = 'score' | 'level' | 'amount' | 'checklist';

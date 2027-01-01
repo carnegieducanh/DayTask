@@ -2,18 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import "./Sidebar.css";
 import {
-  IconSun,
-  IconCalendarStats,
-  IconChartDots,
-  IconCalendar,
-  IconNotebook,
-  IconQuote,
-  IconBooks,
-  IconFolderCode,
   IconChevronLeft,
   IconChevronRight,
   IconSettings,
-  IconTelescope,
   IconMoon,
   IconSunHigh,
 } from "@tabler/icons-react";
@@ -21,24 +12,13 @@ import { format } from "date-fns";
 import { useAppStore } from "../store/appStore";
 import { useSmoothScrollX } from "../hooks/useSmoothScroll";
 import { useT } from "../i18n";
-import type { Tab } from "../types";
-
-const TAB_ORDER: Tab[] = [
-  "today",
-  "calendar",
-  "kanban",
-  "vision",
-  "projects",
-  "books",
-  "journal",
-  "quotes",
-  "heatmap",
-];
+import { NAV_ITEMS } from "../utils/navTabs";
 
 export default function Sidebar() {
   const t = useT();
   const {
     activeTab,
+    hiddenTabs,
     tasks,
     taskTimeEntries,
     setActiveTab,
@@ -49,17 +29,7 @@ export default function Sidebar() {
     setOpenSettingsModal,
   } = useAppStore();
 
-  const NAV_ITEMS: { id: Tab; label: string; icon: React.ReactNode }[] = [
-    { id: "today",    label: t.nav.today,    icon: <IconSun size={16} stroke={1.75} /> },
-    { id: "calendar", label: t.nav.calendar, icon: <IconCalendar size={16} stroke={1.75} /> },
-    { id: "kanban",   label: t.nav.yearPlan, icon: <IconCalendarStats size={16} stroke={1.75} /> },
-    { id: "vision",   label: t.nav.vision,   icon: <IconTelescope size={16} stroke={1.75} /> },
-    { id: "projects", label: t.nav.projects, icon: <IconFolderCode size={16} stroke={1.75} /> },
-    { id: "books",    label: t.nav.books,    icon: <IconBooks size={16} stroke={1.75} /> },
-    { id: "journal",  label: t.nav.journal,  icon: <IconNotebook size={16} stroke={1.75} /> },
-    { id: "quotes",   label: t.nav.quotes,   icon: <IconQuote size={16} stroke={1.75} /> },
-    { id: "heatmap",  label: t.nav.heatmap,  icon: <IconChartDots size={16} stroke={1.75} /> },
-  ];
+  const visibleItems = NAV_ITEMS.filter((item) => !hiddenTabs.includes(item.id));
 
   // Đổi theme có làm mờ dần cả app (View Transitions). Trình duyệt chụp ảnh "sau" ngay khi callback
   // chạy xong, nên phải render React đồng bộ (icon, màu heatmap tính bằng JS theo theme) và tự gắn
@@ -83,6 +53,8 @@ export default function Sidebar() {
   // Ref luôn giữ giá trị activeTab mới nhất, dùng trong các effect không muốn re-subscribe mỗi lần đổi tab
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
+  const hiddenTabsRef = useRef(hiddenTabs);
+  hiddenTabsRef.current = hiddenTabs;
 
   const navRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -113,7 +85,7 @@ export default function Sidebar() {
   // Recheck when items/labels change width (language switch, badge appearing, etc.)
   useEffect(() => {
     updateScrollState();
-  }, [t, activeTab, pendingCount]);
+  }, [t, activeTab, pendingCount, hiddenTabs]);
 
   const scrollAnimRef = useRef<number | null>(null);
 
@@ -123,7 +95,7 @@ export default function Sidebar() {
     };
   }, []);
 
-  // Shift + lăn chuột (ở bất kỳ đâu trong app) → chuyển lần lượt qua các tab sidebar-nav
+  // Shift + lăn chuột (ở bất kỳ đâu trong app) → chuyển lần lượt qua các tab đang hiện trên sidebar-nav
   useEffect(() => {
     let lastSwitch = 0;
     const handleWheel = (e: WheelEvent) => {
@@ -135,11 +107,16 @@ export default function Sidebar() {
       if (now - lastSwitch < 250) return; // debounce trackpad/wheel dồn dập
       lastSwitch = now;
 
-      const currentIndex = TAB_ORDER.indexOf(activeTabRef.current);
+      // Đi theo thứ tự đầy đủ rồi bỏ qua tab ẩn: đang ở tab ẩn (mở bằng lối tắt) vẫn sang được tab kề
+      const currentIndex = NAV_ITEMS.findIndex((item) => item.id === activeTabRef.current);
       if (currentIndex === -1) return;
-      const nextIndex =
-        (currentIndex + (delta > 0 ? 1 : -1) + TAB_ORDER.length) % TAB_ORDER.length;
-      const nextTab = TAB_ORDER[nextIndex];
+      const count = NAV_ITEMS.length;
+      let nextIndex = currentIndex;
+      do {
+        nextIndex = (nextIndex + (delta > 0 ? 1 : -1) + count) % count;
+      } while (nextIndex !== currentIndex && hiddenTabsRef.current.includes(NAV_ITEMS[nextIndex].id));
+      if (nextIndex === currentIndex) return;
+      const nextTab = NAV_ITEMS[nextIndex].id;
       if (nextTab === "today") setSelectedDate(format(new Date(), "yyyy-MM-dd"));
       setActiveTab(nextTab);
     };
@@ -219,20 +196,20 @@ export default function Sidebar() {
           <span className="sidebar-nav-arrow-icon"><IconChevronLeft size={16} stroke={1.75} /></span>
         </button>
         <div className="sidebar-nav" ref={navRef}>
-          {NAV_ITEMS.map((item) => (
+          {visibleItems.map(({ id, labelKey, Icon }) => (
             <button
-              key={item.id}
-              className={`nav-item${activeTab === item.id ? " active" : ""}`}
+              key={id}
+              className={`nav-item${activeTab === id ? " active" : ""}`}
               onClick={(e) => {
                 // Bấm chuột (detail > 0) thì bỏ focus, để nhấn phím sau đó không hiện viền trên tab cũ
                 if (e.detail > 0) e.currentTarget.blur();
-                if (item.id === 'today') setSelectedDate(format(new Date(), 'yyyy-MM-dd'));
-                setActiveTab(item.id);
+                if (id === 'today') setSelectedDate(format(new Date(), 'yyyy-MM-dd'));
+                setActiveTab(id);
               }}
             >
-              <span className="nav-icon">{item.icon}</span>
-              {item.label}
-              {item.id === "today" && pendingCount > 0 && (
+              <span className="nav-icon"><Icon size={16} stroke={1.75} /></span>
+              {t.nav[labelKey]}
+              {id === "today" && pendingCount > 0 && (
                 <span className="nav-badge">{pendingCount > 9 ? "9+" : pendingCount}</span>
               )}
             </button>

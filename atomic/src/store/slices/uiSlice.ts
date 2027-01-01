@@ -1,12 +1,15 @@
 import type { StateCreator } from 'zustand';
 import { format } from 'date-fns';
 import { invoke } from '@tauri-apps/api/core';
-import type { Task, Tab, Theme, Language, AccentColor } from '../../types';
+import type { Task, Tab, NavTab, Theme, Language, AccentColor } from '../../types';
+import { firstVisibleTab, loadHiddenTabs, saveHiddenTabs } from '../../utils/navTabs';
 import { isTauri } from '../mockDb';
 import type { AppState } from '../appStore';
 
 export interface UiSlice {
   activeTab: Tab;
+  /** Tab ẩn khỏi thanh điều hướng (chọn trong Cài đặt); lối tắt từ tab khác vẫn mở được. */
+  hiddenTabs: NavTab[];
   theme: Theme;
   /** Ngày hôm nay theo đồng hồ máy; đổi khi qua nửa đêm (syncToday). */
   today: string;
@@ -32,6 +35,9 @@ export interface UiSlice {
   calendarOpenDate: string | null;
 
   setActiveTab: (tab: Tab) => void;
+  /** Ẩn/hiện một tab trên thanh điều hướng; luôn giữ lại ít nhất một tab. */
+  setTabHidden: (tab: NavTab, hidden: boolean) => void;
+  showAllTabs: () => void;
   /** Mở chế độ tập trung (FocusView) ở hôm nay — bấm logo hoặc phím Space. */
   openFocusView: () => void;
   /** Mở tab Heatmap và cuộn tới top danh mục/tag của tuần hiện tại. */
@@ -63,7 +69,8 @@ export interface UiSlice {
 }
 
 export const createUiSlice: StateCreator<AppState, [], [], UiSlice> = (set, get) => ({
-  activeTab: 'today',
+  activeTab: firstVisibleTab(loadHiddenTabs()) ?? 'today',
+  hiddenTabs: loadHiddenTabs(),
   theme: (localStorage.getItem('theme') as Theme) ?? 'light',
   today: format(new Date(), 'yyyy-MM-dd'),
   selectedDate: format(new Date(), 'yyyy-MM-dd'),
@@ -86,6 +93,25 @@ export const createUiSlice: StateCreator<AppState, [], [], UiSlice> = (set, get)
   calendarOpenDate: null,
 
   setActiveTab: (tab) => set({ activeTab: tab }),
+
+  setTabHidden: (tab, hidden) => {
+    const others = get().hiddenTabs.filter((id) => id !== tab);
+    const next = hidden ? [...others, tab] : others;
+    const fallback = firstVisibleTab(next);
+    if (!fallback) return;
+    saveHiddenTabs(next);
+    set({ hiddenTabs: next });
+    // Ẩn đúng tab đang mở → sang tab đầu tiên còn hiện
+    if (hidden && get().activeTab === tab) {
+      if (fallback === 'today') get().setSelectedDate(format(new Date(), 'yyyy-MM-dd'));
+      set({ activeTab: fallback });
+    }
+  },
+
+  showAllTabs: () => {
+    saveHiddenTabs([]);
+    set({ hiddenTabs: [] });
+  },
 
   openFocusView: () => {
     get().setSelectedDate(format(new Date(), 'yyyy-MM-dd'));
