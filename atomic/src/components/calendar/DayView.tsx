@@ -261,7 +261,8 @@ export default function DayView({
   const deckVisibleIdsRef = useRef<number[]>([]);
   const [deckFilter, setDeckFilter] = useState<Category | "all">("all");
   // The deck starts folded: only its head (eyebrow + category tabs) shows. Picking a tab opens the
-  // cards of that tab; the chevron, or the open tab clicked again, folds them back up.
+  // cards of that tab; the open tab clicked again folds them back up. The chevron, or a click
+  // anywhere else on the deck (see handleDeckAreaMouseDown), does either.
   const [deckOpen, setDeckOpen] = useState(false);
   const deckTabsRef = useRef<HTMLDivElement>(null);
   const [deckTabsFade, setDeckTabsFade] = useState({ left: false, right: false });
@@ -449,6 +450,26 @@ export default function DayView({
     }
     setDeckFilter(cat);
     setDeckOpen(true);
+  }
+
+  // A click anywhere on the deck opens/folds it; its buttons (tabs, chevron) keep their own action.
+  // Decided on mouseup by distance rather than with onClick: pressing a card swaps it for the drag
+  // placeholder, so a click event isn't reliable there — and a card that was dragged must not fold
+  // the deck. Bound in the capture phase because cards stop mousedown from bubbling.
+  function handleDeckAreaMouseDown(e: React.MouseEvent) {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    if (contextMenu) return; // this press only dismisses the menu
+    const { clientX, clientY } = e;
+    const clip = deckCardsClipRef.current;
+    if (clip && e.target === clip && clientX >= clip.getBoundingClientRect().left + clip.clientWidth) return; // scrollbar
+    window.addEventListener(
+      "mouseup",
+      (up) => {
+        if (Math.hypot(up.clientX - clientX, up.clientY - clientY) > DRAG_MOVE_THRESHOLD) return;
+        setDeckOpen((open) => !open);
+      },
+      { once: true },
+    );
   }
 
   function handleTaskContextMenu(e: React.MouseEvent, task: Task) {
@@ -870,7 +891,11 @@ export default function DayView({
           <div className="day-deck-gutter">
             <span className="day-tz-label">{tzLabel}</span>
           </div>
-          <div className="day-deck-events-area">
+          <div
+            className="day-deck-events-area"
+            style={{ cursor: isCardDragActive ? "inherit" : undefined }}
+            onMouseDownCapture={handleDeckAreaMouseDown}
+          >
             <div className="day-deck-head">
               <span className="day-deck-eyebrow">{t.calendar.deckTitle}</span>
               <div

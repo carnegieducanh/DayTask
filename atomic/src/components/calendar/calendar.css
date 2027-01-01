@@ -1718,14 +1718,15 @@
   flex-direction: column;
   gap: 0.55rem;
   padding: 0.3rem 0.75rem 0.6rem 0.25rem;
+  cursor: pointer;
   transition:
     gap 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94),
     padding 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
 }
 
 /* Khay gập (mặc định): chỉ còn dòng đầu — eyebrow + tab danh mục. Bấm một tab thì mở lưới thẻ
-   của tab đó; nút mũi tên cuối dòng (hoặc bấm lại tab đang mở) thì gập lại. Lưới vẫn mount,
-   chỉ co chiều cao về 0 để có hiệu ứng. */
+   của tab đó, bấm lại tab đang mở thì gập. Nút mũi tên cuối dòng, hoặc bấm bất kỳ chỗ nào khác
+   trên khay, thì mở/gập. Lưới vẫn mount, chỉ co chiều cao về 0 để có hiệu ứng. */
 .day-deck-row.is-collapsed .day-deck-events-area {
   gap: 0;
   padding-bottom: 0.3rem;
