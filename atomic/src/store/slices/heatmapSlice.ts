@@ -56,13 +56,14 @@ async function queryMonthSummary(db: Database, startDate: string, endDate: strin
 type SortBy = 'tasks' | 'minutes';
 
 // Mọi task đã xong trong kỳ + mục tiêu nó thuộc về (LEFT JOIN: mục tiêu đã xoá → coi như không thuộc).
+// Mục tiêu năm nào chỉ nhận buổi trong năm đó, như thẻ Kế hoạch năm (xem computeGoalTimeStats).
 // Lấy khung giờ theo kỳ như queryCategoryStats, để tổng giờ ở đây khớp tổng giờ làm của kỳ.
 async function queryGoalShare(db: Database, startDate: string, endDate: string): Promise<GoalShare> {
   const rows = await db.select<DoneTaskRow[]>(
     `SELECT t.id as task_id, g.id as goal_id, g.title as goal_title, g.category as goal_category,
        tte.start_time, tte.end_time
      FROM tasks t
-     LEFT JOIN goals g ON g.id = t.goal_id
+     LEFT JOIN goals g ON g.id = t.goal_id AND g.year = CAST(SUBSTR(t.date, 1, 4) AS INTEGER)
      LEFT JOIN task_time_entries tte ON tte.task_id = t.id AND tte.date >= $1 AND tte.date <= $2
      WHERE t.date >= $1 AND t.date <= $2 AND t.is_done = 1`,
     [startDate, endDate]

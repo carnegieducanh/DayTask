@@ -87,12 +87,13 @@ export interface GoalUpdate {
   position?: number;
 }
 
-/** Thời gian đã bỏ ra cho một mục tiêu — tính từ task đã xong có gắn goal_id (phút theo khung giờ). */
+/** Thời gian đã bỏ ra cho một mục tiêu — tính từ task đã xong có gắn goal_id (phút theo khung giờ),
+ *  chỉ các buổi trong đúng năm của mục tiêu. */
 export interface GoalTimeStat {
   goal_id: number;
   weekMins: number;     // tuần hiện tại (CN → T7)
   quarterMins: number;  // quý hiện tại
-  totalMins: number;    // mọi lúc
+  totalMins: number;    // cả năm của mục tiêu
   doneTasks: number;
   lastDate: string | null;  // ngày gần nhất có task xong
   nextDate: string | null;  // ngày sớm nhất từ hôm nay có task chưa xong

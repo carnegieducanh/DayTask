@@ -101,7 +101,8 @@ function GoalTimeRow({ goal, stat }: { goal: Goal; stat: GoalTimeStat | undefine
     : untilNext <= 0 ? t.kanban.lastToday
     : untilNext === 1 ? t.kanban.nextTomorrow
     : fmtDate(stat.nextDate!);
-  const right = nextLabel ? t.kanban.nextPlanned(nextLabel) : relLast;
+  // Thẻ bị bỏ quên đã ghi số ngày ở bên trái → bên phải chỉ còn buổi đã lên lịch (nếu có)
+  const right = nextLabel ? t.kanban.nextPlanned(nextLabel) : neglected ? null : relLast;
 
   const tip = [
     neglected && t.kanban.tipNeglected,

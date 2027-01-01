@@ -101,8 +101,9 @@ export const createGoalSlice: StateCreator<AppState, [], [], GoalSlice> = (set, 
       const db = await getDb();
       // Khung giờ lấy đúng ngày của task (khóa chính task_time_entries là task_id + date)
       rows = await db.select<GoalTaskRow[]>(
-        `SELECT t.goal_id, t.date, t.is_done, tte.start_time, tte.end_time
+        `SELECT t.goal_id, g.year as goal_year, t.date, t.is_done, tte.start_time, tte.end_time
          FROM tasks t
+         JOIN goals g ON g.id = t.goal_id
          LEFT JOIN task_time_entries tte ON tte.task_id = t.id AND tte.date = t.date
          WHERE t.goal_id IN (${goalIds.map((_, i) => `$${i + 1}`).join(', ')})`,
         goalIds

@@ -13,6 +13,7 @@ export function entryMinutes(start: string | null, end: string | null): number {
 /** Một task gắn mục tiêu, kèm khung giờ của chính ngày đó (nếu có). */
 export interface GoalTaskRow {
   goal_id: number;
+  goal_year: number;
   date: string;
   is_done: number;
   start_time: string | null;
@@ -27,12 +28,17 @@ export interface GoalTimeRange {
   quarterEnd: string;
 }
 
+// Mục tiêu năm nào chỉ tính các buổi trong năm đó. Task gốc của chuỗi lặp vừa giữ cài đặt lặp
+// vừa là buổi đầu tiên: chuyển chuỗi sang mục tiêu năm mới là kéo theo cả buổi cũ của năm trước
+// (từng làm thẻ 2027 báo "187 ngày chưa động tới"). Dòng khác năm vẫn tạo stat rỗng, để thẻ hiện
+// "Chưa có việc nào xong" thay vì "Chưa có việc nào gắn mục tiêu".
 export function computeGoalTimeStats(rows: GoalTaskRow[], range: GoalTimeRange): Record<number, GoalTimeStat> {
   const out: Record<number, GoalTimeStat> = {};
   for (const r of rows) {
     const s = (out[r.goal_id] ??= {
       goal_id: r.goal_id, weekMins: 0, quarterMins: 0, totalMins: 0, doneTasks: 0, lastDate: null, nextDate: null,
     });
+    if (Number(r.date.slice(0, 4)) !== r.goal_year) continue;
     if (r.is_done) {
       const mins = entryMinutes(r.start_time, r.end_time);
       s.totalMins += mins;
@@ -48,7 +54,7 @@ export function computeGoalTimeStats(rows: GoalTaskRow[], range: GoalTimeRange):
   return out;
 }
 
-/** Một task đã xong trong kỳ (goal_id null = không thuộc mục tiêu nào / mục tiêu đã xoá). */
+/** Một task đã xong trong kỳ (goal_id null = không thuộc mục tiêu nào / mục tiêu đã xoá / mục tiêu của năm khác). */
 export interface DoneTaskRow {
   task_id: number;
   goal_id: number | null;

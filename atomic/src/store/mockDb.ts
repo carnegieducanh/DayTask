@@ -455,13 +455,16 @@ function entryOf(taskId: number, date: string): TaskTimeEntry | undefined {
 }
 
 export function dbGetGoalTaskRows(goalIds: number[]): GoalTaskRow[] {
-  const ids = new Set(goalIds);
-  return mockTasks
-    .filter((t) => t.goal_id != null && ids.has(t.goal_id))
-    .map((t) => {
-      const e = entryOf(t.id, t.date);
-      return { goal_id: t.goal_id as number, date: t.date, is_done: t.is_done, start_time: e?.start_time ?? null, end_time: e?.end_time ?? null };
-    });
+  const years = new Map(mockGoals.filter((g) => goalIds.includes(g.id)).map((g) => [g.id, g.year]));
+  return mockTasks.flatMap((t) => {
+    const year = t.goal_id != null ? years.get(t.goal_id) : undefined;
+    if (year === undefined) return [];
+    const e = entryOf(t.id, t.date);
+    return [{
+      goal_id: t.goal_id as number, goal_year: year, date: t.date, is_done: t.is_done,
+      start_time: e?.start_time ?? null, end_time: e?.end_time ?? null,
+    }];
+  });
 }
 
 export function dbGetDoneTaskRows(start: string, end: string): DoneTaskRow[] {
@@ -469,7 +472,9 @@ export function dbGetDoneTaskRows(start: string, end: string): DoneTaskRow[] {
     .filter((t) => t.is_done === 1 && t.date >= start && t.date <= end)
     .map((t) => {
       const e = entryOf(t.id, t.date);
-      const g = t.goal_id != null ? mockGoals.find((x) => x.id === t.goal_id) : undefined;
+      const g = t.goal_id != null
+        ? mockGoals.find((x) => x.id === t.goal_id && x.year === Number(t.date.slice(0, 4)))
+        : undefined;
       return {
         task_id: t.id, goal_id: g ? g.id : null, goal_title: g?.title ?? null, goal_category: g?.category ?? null,
         start_time: e?.start_time ?? null, end_time: e?.end_time ?? null,
