@@ -3,6 +3,7 @@ import { IconCheck, IconX, IconPencil, IconTrash, IconDownload, IconUpload } fro
 import { useAppStore } from "../../store/appStore";
 import { useTagColor } from "../../hooks/useTagColor";
 import { useT } from "../../i18n";
+import BackupSection from "./BackupSection";
 
 export default function DataTab() {
   const { tags, addTag, updateTag, softDeleteTag, exportAllData, importAllData } = useAppStore();
@@ -169,10 +170,13 @@ export default function DataTab() {
         )}
       </section>
 
-      {/* II — Sao lưu & khôi phục */}
+      {/* II — Sao lưu tự động */}
+      <BackupSection />
+
+      {/* III — Xuất & nhập file */}
       <section className="st-section">
         <div className="st-section-head">
-          <span className="st-section-num">II</span>
+          <span className="st-section-num">III</span>
           <h3 className="st-section-title">{t.settings.backup}</h3>
         </div>
 

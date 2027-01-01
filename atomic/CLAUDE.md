@@ -115,6 +115,7 @@ atomic/
 ├── src-tauri/src/
 │   ├── main.rs          # Entry point (không sửa)
 │   ├── lib.rs           # Plugin registration + DB migrations + tray setup
+│   ├── backup.rs        # Sao lưu tự động atomic.db mỗi ngày + khôi phục (đổi file lúc khởi động, trước khi plugin SQL mở DB)
 │   └── tray.rs          # System tray icon + menu
 └── src/
     ├── App.tsx           # Root: theme, tab routing, DndContext, auto-update, DeleteToast

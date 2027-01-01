@@ -37,11 +37,13 @@ import VisionView from './components/vision/VisionView';
 import ReminderPopup from './components/ReminderPopup';
 import DeleteToast from './components/DeleteToast';
 import UndoToast from './components/UndoToast';
+import BackupNotice from './components/BackupNotice';
 import SettingsModal from './components/SettingsModal';
 import UpdateDialog from './components/UpdateDialog';
 import { useReminder } from './hooks/useReminder';
 import { useFocusShortcut } from './hooks/useFocusShortcut';
 import { useDayRollover } from './hooks/useDayRollover';
+import { useAutoBackup } from './hooks/useAutoBackup';
 import { isEditableTarget } from './utils/isEditableTarget';
 import { contrastRatio } from './utils/contrast';
 import type { Goal, GoalStatus } from './types';
@@ -138,6 +140,7 @@ function App() {
   useReminder();
   useFocusShortcut();
   useDayRollover();
+  useAutoBackup();
   const {
     activeTab, theme, uiScale, language, accentColor, customAccentColor, selectedDate, selectedYear,
     loadTasks, loadGoals, loadCategoryColors, loadTags, initAutostart,
@@ -378,6 +381,7 @@ function App() {
           <ReminderPopup />
           <DeleteToast />
           <UndoToast />
+          <BackupNotice />
         </div>
       </div>
 

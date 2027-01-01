@@ -745,6 +745,50 @@
   padding-top: 0.75rem;
 }
 
+/* ── Dữ liệu: danh sách bản sao lưu ── */
+.st-backup-dir {
+  overflow-wrap: anywhere;
+  font-family: var(--font);
+  font-style: normal;
+  font-size: 0.78rem;
+  color: var(--st-ink-2);
+}
+
+.st-backup-list {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.st-backup {
+  display: flex;
+  align-items: baseline;
+  gap: 0.875rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--st-rule-soft);
+}
+
+.st-backup-when {
+  font-family: var(--st-serif);
+  font-size: 0.98rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--st-ink);
+}
+
+.st-backup-kind {
+  font-family: var(--st-serif);
+  font-style: italic;
+  font-size: 0.84rem;
+  color: var(--st-muted);
+}
+
+.st-backup-size {
+  margin-left: auto;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--st-muted);
+}
+
 /* ── Lời chào: mục lục gập/mở theo buổi ── */
 .st-lead {
   display: flex;

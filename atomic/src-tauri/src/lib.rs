@@ -1,3 +1,4 @@
+mod backup;
 mod tray;
 #[cfg(windows)]
 mod win_icon;
@@ -534,6 +535,8 @@ pub fn run() {
         },
     ];
 
+    let latest_migration = migrations.iter().map(|m| m.version).max().unwrap_or(0);
+
     #[tauri::command]
     fn show_main_window(app: tauri::AppHandle) {
         if let Some(w) = app.get_webview_window("main") {
@@ -567,6 +570,8 @@ pub fn run() {
                 let _ = w.set_focus();
             }
         }))
+        // Ngay sau single-instance: đổi file DB khi đang khôi phục, trước khi có ai mở nó.
+        .plugin(backup::init(latest_migration))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::Builder::new().args(vec!["--autolaunch"]).build())
         .plugin(tauri_plugin_opener::init())
@@ -616,7 +621,14 @@ pub fn run() {
                 _ => {}
             }
         })
-        .invoke_handler(tauri::generate_handler![show_main_window, quit_app])
+        .invoke_handler(tauri::generate_handler![
+            show_main_window,
+            quit_app,
+            backup::backup_list,
+            backup::backup_now,
+            backup::backup_restore,
+            backup::backup_restore_outcome
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

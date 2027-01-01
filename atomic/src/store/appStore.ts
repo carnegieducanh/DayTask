@@ -7,8 +7,9 @@ import { createGoalSlice, type GoalSlice } from './slices/goalSlice';
 import { createHeatmapSlice, type HeatmapSlice } from './slices/heatmapSlice';
 import { createDataSlice, type DataSlice } from './slices/dataSlice';
 import { createHistorySlice, type HistorySlice } from './slices/historySlice';
+import { createBackupSlice, type BackupSlice } from './slices/backupSlice';
 
-export type AppState = UiSlice & BackgroundSlice & TagSlice & TaskSlice & GoalSlice & HeatmapSlice & DataSlice & HistorySlice;
+export type AppState = UiSlice & BackgroundSlice & TagSlice & TaskSlice & GoalSlice & HeatmapSlice & DataSlice & HistorySlice & BackupSlice;
 
 export const useAppStore = create<AppState>((...a) => ({
   ...createUiSlice(...a),
@@ -19,4 +20,5 @@ export const useAppStore = create<AppState>((...a) => ({
   ...createHeatmapSlice(...a),
   ...createDataSlice(...a),
   ...createHistorySlice(...a),
+  ...createBackupSlice(...a),
 }));
